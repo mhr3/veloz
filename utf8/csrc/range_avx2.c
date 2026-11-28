@@ -165,8 +165,8 @@ static inline bool utf8_range_is_ascii64(const unsigned char *src)
     return _mm256_movemask_epi8(_mm256_or_si256(input0, input1)) == 0;
 }
 
-// gocc: utf8_valid_range_avx2(src string) bool
-// gocc-variant: utf8_valid_range_avx2_bytes(src []byte) bool
+// gocc: utf8_valid_range_avx2(src []byte) bool
+// gocc-variant: utf8_valid_range_avx2_string(src string) bool
 bool utf8_valid_range_avx2(const unsigned char *src, int64_t src_len)
 {
     /*
