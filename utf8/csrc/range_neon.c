@@ -150,6 +150,7 @@ static inline bool utf8_range_is_ascii_tail(const unsigned char *src, int64_t le
 }
 
 // gocc: ValidString(s string) bool
+// gocc-variant: Valid(s []byte) bool
 bool utf8_valid_range(const unsigned char *src, int64_t src_len)
 {
     /*

@@ -145,6 +145,7 @@ static inline bool utf8_range_is_ascii64(const unsigned char *src)
 }
 
 // gocc: utf8_valid_range_avx512(src string) bool
+// gocc-variant: utf8_valid_range_avx512_bytes(src []byte) bool
 bool utf8_valid_range_avx512(const unsigned char *src, int64_t src_len)
 {
     /* The ASCII at the start: nothing is due there */
