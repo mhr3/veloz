@@ -5,4 +5,16 @@ package utf8
 
 
 //go:noescape
-func utf8_valid_range_avx2(src string) bool
+func utf8_valid_range_avx2(src []byte) bool
+
+// utf8_valid_range_avx2_string is utf8_valid_range_avx2 with string arguments.
+func utf8_valid_range_avx2_string(src string) bool {
+	return utf8_valid_range_avx2_stringInternal(src, 0)
+}
+
+// utf8_valid_range_avx2_stringInternal jumps to utf8_valid_range_avx2.
+// The int after a string takes the place of the capacity of the []byte it
+// stands for, which gives both functions the same frame. It is not read.
+//
+//go:noescape
+func utf8_valid_range_avx2_stringInternal(src string, _ int) bool

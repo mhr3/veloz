@@ -5,4 +5,16 @@ package utf8
 
 
 //go:noescape
-func ValidString(s string) bool
+func Valid(s []byte) bool
+
+// ValidString is Valid with string arguments.
+func ValidString(s string) bool {
+	return validStringInternal(s, 0)
+}
+
+// validStringInternal jumps to Valid.
+// The int after a string takes the place of the capacity of the []byte it
+// stands for, which gives both functions the same frame. It is not read.
+//
+//go:noescape
+func validStringInternal(s string, _ int) bool

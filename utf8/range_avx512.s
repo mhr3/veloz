@@ -108,7 +108,7 @@ DATA _byte_index_tbl<>+0x30(SB)/8, $0x3736353433323130
 DATA _byte_index_tbl<>+0x38(SB)/8, $0x3f3e3d3c3b3a3938
 GLOBL _byte_index_tbl<>(SB), (RODATA|NOPTR), $64
 
-TEXT ·utf8_valid_range_avx512(SB), NOSPLIT, $0-17
+TEXT ·utf8_valid_range_avx512(SB), NOSPLIT, $0-25
 	MOVQ    src_base+0(FP), DI
 	MOVQ    src_len+8(FP), SI
 	LEAQ    -0x40(SI), CX      // <--                                  // lea	rcx, [rsi - 64]
@@ -186,13 +186,13 @@ LBB0_12:
 	NOP                 // (skipped)                            // pop	rbx
 	NOP                 // (skipped)                            // pop	rbp
 	VZEROUPPER          // <--                                  // vzeroupper
-	MOVB AX, ret+16(FP) // <--
+	MOVB AX, ret+24(FP) // <--
 	RET                 // <--                                  // ret
 
 LBB0_14:
 	MOVB $0x1, AL       // <--                                  // mov	al, 1
 	VZEROUPPER          // <--                                  // vzeroupper
-	MOVB AX, ret+16(FP) // <--
+	MOVB AX, ret+24(FP) // <--
 	RET                 // <--                                  // ret
 
 LBB0_15:
@@ -412,7 +412,7 @@ LBB0_51:
 	NOP                                         // (skipped)                            // pop	rbx
 	NOP                                         // (skipped)                            // pop	rbp
 	VZEROUPPER                                  // <--                                  // vzeroupper
-	MOVB            AX, ret+16(FP)              // <--
+	MOVB            AX, ret+24(FP)              // <--
 	RET                                         // <--                                  // ret
 
 LBB0_52:
@@ -459,3 +459,6 @@ LBB0_59:
 	TESTQ     SI, SI        // <--                                  // test	rsi, rsi
 	JNE       LBB0_16       // <--                                  // jne	.LBB0_16
 	JMP       LBB0_51       // <--                                  // jmp	.LBB0_51
+
+TEXT ·utf8_valid_range_avx512_stringInternal(SB), NOSPLIT|NOFRAME, $0-25
+	JMP ·utf8_valid_range_avx512(SB)

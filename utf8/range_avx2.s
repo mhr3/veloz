@@ -102,7 +102,7 @@ DATA LCPI0_18<>+0x00(SB)/8, $0x808090b0a0a0c03e
 DATA LCPI0_18<>+0x08(SB)/8, $0x8080808080808080
 GLOBL LCPI0_18<>(SB), (RODATA|NOPTR), $16
 
-TEXT ·utf8_valid_range_avx2(SB), NOSPLIT, $0-17
+TEXT ·utf8_valid_range_avx2(SB), NOSPLIT, $0-25
 	MOVQ    src_base+0(FP), DI
 	MOVQ    src_len+8(FP), SI
 	NOP                        // (skipped)                            // push	rbp
@@ -432,7 +432,7 @@ LBB0_44:
 	NOP                 // (skipped)                            // pop	r15
 	NOP                 // (skipped)                            // pop	rbp
 	VZEROUPPER          // <--                                  // vzeroupper
-	MOVB AX, ret+16(FP) // <--
+	MOVB AX, ret+24(FP) // <--
 	RET                 // <--                                  // ret
 
 LBB0_45:
@@ -522,3 +522,6 @@ LBB0_64:
 	VPXOR   X1, X1, X1 // <--                                  // vpxor	xmm1, xmm1, xmm1
 	JGE     LBB0_34    // <--                                  // jge	.LBB0_34
 	JMP     LBB0_36    // <--                                  // jmp	.LBB0_36
+
+TEXT ·utf8_valid_range_avx2_stringInternal(SB), NOSPLIT|NOFRAME, $0-25
+	JMP ·utf8_valid_range_avx2(SB)
