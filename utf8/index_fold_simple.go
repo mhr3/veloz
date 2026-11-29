@@ -1,78 +1,162 @@
 package utf8
 
 import (
-	"unicode"
 	stdutf8 "unicode/utf8"
 )
 
-// equalFoldRune compares a and b runes whether they fold equally.
-//
-// The code comes from strings.EqualFold, but shortened to only one rune.
-func equalFoldRune(sr, tr rune) bool {
-	if sr == tr {
-		return true
-	}
-	// Make sr < tr to simplify what follows.
-	if tr < sr {
-		sr, tr = tr, sr
-	}
-	// Fast check for ASCII.
-	if tr < stdutf8.RuneSelf && 'A' <= sr && sr <= 'Z' {
-		// ASCII, and sr is upper case.  tr must be lower case.
-		if tr == sr+'a'-'A' {
-			return true
-		}
-		return false
-	}
+const simpleFoldMalformedTag = uint32(0x80000000)
 
-	// General case.  SimpleFold(x) returns the next equivalent rune > x
-	// or wraps around to smaller values.
-	r := unicode.SimpleFold(sr)
-	for r != sr && r < tr {
-		r = unicode.SimpleFold(r)
-	}
-	if r == tr {
-		return true
-	}
-	return false
+type simpleFoldMapping struct {
+	source uint32
+	target uint32
 }
 
-func hasPrefixFoldSimple(s, prefix string) bool {
-	if prefix == "" {
-		return true
+// simpleFoldValue returns the canonical Unicode 17.0 simple-fold value of r.
+// CaseFolding.txt guarantees that every C/S mapping has exactly one target.
+func simpleFoldValue(r uint32) uint32 {
+	if r <= stdutf8.RuneSelf-1 {
+		if 'A' <= r && r <= 'Z' {
+			return r + 'a' - 'A'
+		}
+		return r
 	}
-	for _, pr := range prefix {
-		if s == "" {
+
+	// Keep the most common non-ASCII scripts out of the table search.
+	if r-0x00C0 <= 0x16 || r-0x00D8 <= 0x06 {
+		return r + 0x20
+	}
+	if r-0x00DF <= 0x17 || r-0x00F8 <= 0x06 {
+		return r
+	}
+	if r-0x0391 <= 0x10 || r-0x03A3 <= 0x08 {
+		return r + 0x20
+	}
+	if r == 0x03C2 {
+		return 0x03C3
+	}
+	if r-0x03B1 <= 0x18 {
+		return r
+	}
+	if r-0x0410 <= 0x1F {
+		return r + 0x20
+	}
+	if r-0x0400 <= 0x0F {
+		return r + 0x50
+	}
+	if r-0x0430 <= 0x1F || r-0x0450 <= 0x0F {
+		return r
+	}
+	if r-0x0531 <= 0x25 {
+		return r + 0x30
+	}
+	if r-0x0561 <= 0x26 {
+		return r
+	}
+
+	low, high := 0, len(unicodeSimpleFold)
+	for low < high {
+		middle := low + (high-low)/2
+		if unicodeSimpleFold[middle].source < r {
+			low = middle + 1
+		} else {
+			high = middle
+		}
+	}
+	if low != len(unicodeSimpleFold) && unicodeSimpleFold[low].source == r {
+		return unicodeSimpleFold[low].target
+	}
+	return r
+}
+
+func simpleFoldDecode(value string) (folded uint32, size int) {
+	r, size := stdutf8.DecodeRuneInString(value)
+	if r == stdutf8.RuneError && size == 1 {
+		return simpleFoldMalformedTag | uint32(value[0]), 1
+	}
+	return simpleFoldValue(uint32(r)), size
+}
+
+func hasPrefixFoldSimple(haystack, needle string) bool {
+	for len(needle) != 0 {
+		if len(haystack) == 0 {
 			return false
 		}
-		// step with s, too
-		sr, size := stdutf8.DecodeRuneInString(s)
-		if sr == stdutf8.RuneError {
+		haystackRune, haystackSize := simpleFoldDecode(haystack)
+		needleRune, needleSize := simpleFoldDecode(needle)
+		if haystackRune != needleRune {
 			return false
 		}
-		s = s[size:]
-		if !equalFoldRune(sr, pr) {
+		haystack = haystack[haystackSize:]
+		needle = needle[needleSize:]
+	}
+	return true
+}
+
+func simpleFoldASCIIByte(value byte) byte {
+	if 'A' <= value && value <= 'Z' {
+		return value + 'a' - 'A'
+	}
+	return value
+}
+
+func simpleFoldIsASCII(value string) bool {
+	for i := 0; i < len(value); i++ {
+		if value[i]&0x80 != 0 {
 			return false
 		}
 	}
 	return true
 }
 
-func indexFoldSimple(haystack, needle string) int {
+func simpleFoldASCIIEqual(left, right string) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for i := range len(left) {
+		if simpleFoldASCIIByte(left[i]) != simpleFoldASCIIByte(right[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func simpleFoldASCIIIndex(haystack, needle string) int {
+	if len(needle) > len(haystack) {
+		return -1
+	}
+	last := len(needle) - 1
+	firstByte := simpleFoldASCIIByte(needle[0])
+	lastByte := simpleFoldASCIIByte(needle[last])
+	for offset := 0; offset <= len(haystack)-len(needle); offset++ {
+		if simpleFoldASCIIByte(haystack[offset]) == firstByte &&
+			simpleFoldASCIIByte(haystack[offset+last]) == lastByte &&
+			simpleFoldASCIIEqual(haystack[offset:offset+len(needle)], needle) {
+			return offset
+		}
+	}
+	return -1
+}
+
+// indexFoldSimpleFallback is the portable reference implementation. The
+// assembly implementation uses the same generated canonical-fold table.
+func indexFoldSimpleFallback(haystack, needle string) int {
 	if needle == "" {
 		return 0
 	}
 	if haystack == "" {
 		return -1
 	}
-	firstRune := rune(needle[0])
-	if firstRune >= stdutf8.RuneSelf {
-		firstRune, _ = stdutf8.DecodeRuneInString(needle)
+	if simpleFoldIsASCII(haystack) && simpleFoldIsASCII(needle) {
+		return simpleFoldASCIIIndex(haystack, needle)
 	}
-	for i, rune := range haystack {
-		if equalFoldRune(rune, firstRune) && hasPrefixFoldSimple(haystack[i:], needle) {
-			return i
+
+	firstRune, _ := simpleFoldDecode(needle)
+	for offset := 0; offset < len(haystack); {
+		r, size := simpleFoldDecode(haystack[offset:])
+		if r == firstRune && hasPrefixFoldSimple(haystack[offset:], needle) {
+			return offset
 		}
+		offset += size
 	}
 	return -1
 }

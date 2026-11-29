@@ -11,6 +11,7 @@ Another motivation for veloz is maintainability. Many Go packages rely on hand-r
 - High-speed ASCII string validation
 - Case-insensitive ASCII string comparison (`EqualFold`)
 - Case-insensitive ASCII substring search (`IndexFold`)
+- Full and simple Unicode case-folded substring search (`utf8.IndexFold` and `utf8.IndexFoldSimple`)
 - Fast UTF-8 validation
 - SIMD support for amd64 (AVX-512, AVX2, SSE4.1) and arm64 (NEON)
 - Pure Go fallback for other architectures
@@ -53,7 +54,7 @@ func main() {
 }
 ```
 
-### UTF-8 Validation
+### UTF-8 Operations
 
 The `utf8` package provides fast UTF-8 string validation:
 
@@ -71,6 +72,11 @@ func main() {
     fmt.Println(utf8.ValidString("Hello, 世界!"))           // true
     fmt.Println(utf8.ValidString("Valid UTF-8 string"))    // true
     fmt.Println(utf8.ValidString(string([]byte{0xff})))    // false (invalid UTF-8)
+
+    // Full folding expands ß to "ss"; simple folding remains one rune to one rune.
+    fmt.Println(utf8.IndexFold("Straße", "STRASSE"))          // 0
+    fmt.Println(utf8.IndexFoldSimple("Straße", "STRASSE"))    // -1
+    fmt.Println(utf8.IndexFoldSimple("Straße", "STRAẞE"))     // 0
 }
 ```
 
