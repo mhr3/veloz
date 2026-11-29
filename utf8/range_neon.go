@@ -5,4 +5,16 @@ package utf8
 
 
 //go:noescape
-func utf8_valid_range(src string) bool
+func utf8_valid_range(src []byte) bool
+
+// utf8_valid_range_string is utf8_valid_range with string arguments.
+func utf8_valid_range_string(src string) bool {
+	return utf8_valid_range_stringInternal(src, 0)
+}
+
+// utf8_valid_range_stringInternal jumps to utf8_valid_range.
+// The int after a string takes the place of the capacity of the []byte it
+// stands for, which gives both functions the same frame. It is not read.
+//
+//go:noescape
+func utf8_valid_range_stringInternal(src string, _ int) bool

@@ -5,19 +5,79 @@ package ascii
 
 
 //go:noescape
-func indexAnyNeon(data string, bitset *[4]uint64) int
+func indexAnyNeon(data []byte, bitset *[4]uint64) int
+
+// indexAnyNeonString is indexAnyNeon with string arguments.
+func indexAnyNeonString(data string, bitset *[4]uint64) int {
+	return indexAnyNeonStringInternal(data, 0, bitset)
+}
+
+// indexAnyNeonStringInternal jumps to indexAnyNeon.
+// The int after a string takes the place of the capacity of the []byte it
+// stands for, which gives both functions the same frame. It is not read.
+//
+//go:noescape
+func indexAnyNeonStringInternal(data string, _ int, bitset *[4]uint64) int
 
 //go:noescape
-func ValidString(data string) bool
+func Valid(data []byte) bool
+
+// ValidString is Valid with string arguments.
+func ValidString(data string) bool {
+	return validStringInternal(data, 0)
+}
+
+// validStringInternal jumps to Valid.
+// The int after a string takes the place of the capacity of the []byte it
+// stands for, which gives both functions the same frame. It is not read.
+//
+//go:noescape
+func validStringInternal(data string, _ int) bool
 
 //go:noescape
-func IndexMask(data string, mask byte) int
+func IndexMask(data []byte, mask byte) int
+
+// IndexMaskString is IndexMask with string arguments.
+func IndexMaskString(data string, mask byte) int {
+	return indexMaskStringInternal(data, 0, mask)
+}
+
+// indexMaskStringInternal jumps to IndexMask.
+// The int after a string takes the place of the capacity of the []byte it
+// stands for, which gives both functions the same frame. It is not read.
+//
+//go:noescape
+func indexMaskStringInternal(data string, _ int, mask byte) int
 
 //go:noescape
-func EqualFold(a string, b string) bool
+func EqualFold(a []byte, b []byte) bool
+
+// EqualFoldString is EqualFold with string arguments.
+func EqualFoldString(a string, b string) bool {
+	return equalFoldStringInternal(a, 0, b, 0)
+}
+
+// equalFoldStringInternal jumps to EqualFold.
+// The int after a string takes the place of the capacity of the []byte it
+// stands for, which gives both functions the same frame. It is not read.
+//
+//go:noescape
+func equalFoldStringInternal(a string, _ int, b string, _ int) bool
 
 //go:noescape
 func indexFoldRabinKarp(a string, b string) int
 
 //go:noescape
-func IndexFold(a string, b string) int
+func IndexFold(a []byte, b []byte) int
+
+// IndexFoldString is IndexFold with string arguments.
+func IndexFoldString(a string, b string) int {
+	return indexFoldStringInternal(a, 0, b, 0)
+}
+
+// indexFoldStringInternal jumps to IndexFold.
+// The int after a string takes the place of the capacity of the []byte it
+// stands for, which gives both functions the same frame. It is not read.
+//
+//go:noescape
+func indexFoldStringInternal(a string, _ int, b string, _ int) int

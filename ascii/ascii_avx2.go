@@ -5,19 +5,79 @@ package ascii
 
 
 //go:noescape
-func isAsciiAvx(src string) bool
+func isAsciiAvx(src []byte) bool
+
+// isAsciiAvxString is isAsciiAvx with string arguments.
+func isAsciiAvxString(src string) bool {
+	return isAsciiAvxStringInternal(src, 0)
+}
+
+// isAsciiAvxStringInternal jumps to isAsciiAvx.
+// The int after a string takes the place of the capacity of the []byte it
+// stands for, which gives both functions the same frame. It is not read.
+//
+//go:noescape
+func isAsciiAvxStringInternal(src string, _ int) bool
 
 //go:noescape
-func indexAnyAvx2(data string, bitset *[4]uint64) int
+func indexAnyAvx2(data []byte, bitset *[4]uint64) int
+
+// indexAnyAvx2String is indexAnyAvx2 with string arguments.
+func indexAnyAvx2String(data string, bitset *[4]uint64) int {
+	return indexAnyAvx2StringInternal(data, 0, bitset)
+}
+
+// indexAnyAvx2StringInternal jumps to indexAnyAvx2.
+// The int after a string takes the place of the capacity of the []byte it
+// stands for, which gives both functions the same frame. It is not read.
+//
+//go:noescape
+func indexAnyAvx2StringInternal(data string, _ int, bitset *[4]uint64) int
 
 //go:noescape
-func equalFoldAvx(a string, b string) bool
+func equalFoldAvx(a []byte, b []byte) bool
+
+// equalFoldAvxString is equalFoldAvx with string arguments.
+func equalFoldAvxString(a string, b string) bool {
+	return equalFoldAvxStringInternal(a, 0, b, 0)
+}
+
+// equalFoldAvxStringInternal jumps to equalFoldAvx.
+// The int after a string takes the place of the capacity of the []byte it
+// stands for, which gives both functions the same frame. It is not read.
+//
+//go:noescape
+func equalFoldAvxStringInternal(a string, _ int, b string, _ int) bool
 
 //go:noescape
-func indexMaskAvx(data string, mask byte) int
+func indexMaskAvx(data []byte, mask byte) int
+
+// indexMaskAvxString is indexMaskAvx with string arguments.
+func indexMaskAvxString(data string, mask byte) int {
+	return indexMaskAvxStringInternal(data, 0, mask)
+}
+
+// indexMaskAvxStringInternal jumps to indexMaskAvx.
+// The int after a string takes the place of the capacity of the []byte it
+// stands for, which gives both functions the same frame. It is not read.
+//
+//go:noescape
+func indexMaskAvxStringInternal(data string, _ int, mask byte) int
 
 //go:noescape
 func indexFoldRabinKarpAvx(a string, b string) int
 
 //go:noescape
-func indexFoldAvx(a string, b string) int
+func indexFoldAvx(a []byte, b []byte) int
+
+// indexFoldAvxString is indexFoldAvx with string arguments.
+func indexFoldAvxString(a string, b string) int {
+	return indexFoldAvxStringInternal(a, 0, b, 0)
+}
+
+// indexFoldAvxStringInternal jumps to indexFoldAvx.
+// The int after a string takes the place of the capacity of the []byte it
+// stands for, which gives both functions the same frame. It is not read.
+//
+//go:noescape
+func indexFoldAvxStringInternal(a string, _ int, b string, _ int) int
