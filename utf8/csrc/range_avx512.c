@@ -144,7 +144,8 @@ static inline bool utf8_range_is_ascii64(const unsigned char *src)
     return _mm512_movepi8_mask(_mm512_loadu_si512(src)) == 0;
 }
 
-// gocc: utf8_valid_range_avx512(src string) bool
+// gocc: utf8_valid_range_avx512(src []byte) bool
+// gocc-variant: utf8_valid_range_avx512_string(src string) bool
 bool utf8_valid_range_avx512(const unsigned char *src, int64_t src_len)
 {
     /* The ASCII at the start: nothing is due there */

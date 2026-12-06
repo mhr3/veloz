@@ -5,16 +5,64 @@ package ascii
 
 
 //go:noescape
-func isAsciiSse(src string) bool
+func isAsciiSse(src []byte) bool
+
+// isAsciiSseString is isAsciiSse with string arguments.
+func isAsciiSseString(src string) bool {
+	return isAsciiSseStringInternal(src, 0)
+}
+
+// isAsciiSseStringInternal jumps to isAsciiSse.
+// The int after a string takes the place of the capacity of the []byte it
+// stands for, which gives both functions the same frame. It is not read.
+//
+//go:noescape
+func isAsciiSseStringInternal(src string, _ int) bool
 
 //go:noescape
-func indexAnySse(data string, bitset *[4]uint64) int
+func indexAnySse(data []byte, bitset *[4]uint64) int
+
+// indexAnySseString is indexAnySse with string arguments.
+func indexAnySseString(data string, bitset *[4]uint64) int {
+	return indexAnySseStringInternal(data, 0, bitset)
+}
+
+// indexAnySseStringInternal jumps to indexAnySse.
+// The int after a string takes the place of the capacity of the []byte it
+// stands for, which gives both functions the same frame. It is not read.
+//
+//go:noescape
+func indexAnySseStringInternal(data string, _ int, bitset *[4]uint64) int
 
 //go:noescape
-func equalFoldSse(a string, b string) bool
+func equalFoldSse(a []byte, b []byte) bool
+
+// equalFoldSseString is equalFoldSse with string arguments.
+func equalFoldSseString(a string, b string) bool {
+	return equalFoldSseStringInternal(a, 0, b, 0)
+}
+
+// equalFoldSseStringInternal jumps to equalFoldSse.
+// The int after a string takes the place of the capacity of the []byte it
+// stands for, which gives both functions the same frame. It is not read.
+//
+//go:noescape
+func equalFoldSseStringInternal(a string, _ int, b string, _ int) bool
 
 //go:noescape
 func indexFoldRabinKarpSse(a string, b string) int
 
 //go:noescape
-func indexFoldSse(a string, b string) int
+func indexFoldSse(a []byte, b []byte) int
+
+// indexFoldSseString is indexFoldSse with string arguments.
+func indexFoldSseString(a string, b string) int {
+	return indexFoldSseStringInternal(a, 0, b, 0)
+}
+
+// indexFoldSseStringInternal jumps to indexFoldSse.
+// The int after a string takes the place of the capacity of the []byte it
+// stands for, which gives both functions the same frame. It is not read.
+//
+//go:noescape
+func indexFoldSseStringInternal(a string, _ int, b string, _ int) int

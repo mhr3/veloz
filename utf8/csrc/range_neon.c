@@ -149,7 +149,8 @@ static inline bool utf8_range_is_ascii_tail(const unsigned char *src, int64_t le
     return ((src[0] | src[len >> 1] | src[len - 1]) & 0x80) == 0;
 }
 
-// gocc: ValidString(s string) bool
+// gocc: Valid(s []byte) bool
+// gocc-variant: ValidString(s string) bool
 bool utf8_valid_range(const unsigned char *src, int64_t src_len)
 {
     /*

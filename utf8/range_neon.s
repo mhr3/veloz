@@ -22,7 +22,7 @@ DATA _range_adjust_tbl<>+0x10(SB)/8, $0x0505050400000003
 DATA _range_adjust_tbl<>+0x18(SB)/8, $0x0505050505050505
 GLOBL _range_adjust_tbl<>(SB), (RODATA|NOPTR), $32
 
-TEXT ·ValidString(SB), NOSPLIT, $0-17
+TEXT ·Valid(SB), NOSPLIT, $0-25
 	MOVD s_base+0(FP), R0
 	MOVD s_len+8(FP), R1
 	NOP                   // (skipped)                            // stp	d9, d8, [sp, #-32]!
@@ -435,7 +435,7 @@ LBB0_54:
 	MOVWU ZR, R0         // <--                                  // mov	w0, wzr
 	NOP                  // (skipped)                            // ldp	x29, x30, [sp, #16]
 	NOP                  // (skipped)                            // ldp	d9, d8, [sp], #32
-	MOVB  R0, ret+16(FP) // <--
+	MOVB  R0, ret+24(FP) // <--
 	RET                  // <--                                  // ret
 
 LBB0_55:
@@ -548,7 +548,7 @@ LBB0_81:
 	MOVW $1, R0         // <--                                  // mov	w0, #1
 	NOP                 // (skipped)                            // ldp	x29, x30, [sp, #16]
 	NOP                 // (skipped)                            // ldp	d9, d8, [sp], #32
-	MOVB R0, ret+16(FP) // <--
+	MOVB R0, ret+24(FP) // <--
 	RET                 // <--                                  // ret
 
 LBB0_82:
@@ -557,7 +557,7 @@ LBB0_82:
 LBB0_83:
 	NOP                 // (skipped)                            // ldp	x29, x30, [sp, #16]
 	NOP                 // (skipped)                            // ldp	d9, d8, [sp], #32
-	MOVB R0, ret+16(FP) // <--
+	MOVB R0, ret+24(FP) // <--
 	RET                 // <--                                  // ret
 
 LBB0_84:
@@ -582,3 +582,6 @@ LBB0_86:
 	CSETW  EQ, R9                                 // <--                                  // cset	w9, eq
 	CSEL   EQ, R11, R10, R10                      // <--                                  // csel	x10, x11, x10, eq
 	JMP    LBB0_7                                 // <--                                  // b	.LBB0_7
+
+TEXT ·validStringInternal(SB), NOSPLIT|NOFRAME, $0-25
+	JMP ·Valid(SB)
