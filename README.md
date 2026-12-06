@@ -75,10 +75,10 @@ func main() {
     // Validate UTF-8 strings
     fmt.Println(utf8.ValidString("Hello, 世界!"))           // true
     fmt.Println(utf8.ValidString("Valid UTF-8 string"))    // true
+    fmt.Println(utf8.ValidString("\xff"))                  // false (invalid UTF-8)
 
     // The same for a []byte
     fmt.Println(utf8.Valid([]byte("Hello, 世界!")))         // true
-    fmt.Println(utf8.Valid([]byte{0xff}))                   // false (invalid UTF-8)
 }
 ```
 
