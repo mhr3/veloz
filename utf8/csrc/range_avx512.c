@@ -6,6 +6,21 @@
 #include <x86intrin.h>
 
 /*
+ * A block takes so little here that a failed look costs what 13 of them do.
+ * There is one look for every UTF8_RANGE_CHECKS bytes of blocks, and none
+ * with less than 128 blocks left. The first one takes two such runs of blocks
+ * in a row that end in ASCII, and at most 64 of them have to for one. It pays
+ * when it steps over 16 blocks.
+ */
+#define UTF8_RANGE_CHECKS 1024
+#define UTF8_RANGE_SKIP_FIRST 2
+#define UTF8_RANGE_SKIP_PAYS 1024
+#define UTF8_RANGE_SKIP_WANTED_MAX 64
+#define UTF8_RANGE_SKIP_LEFT 8192
+#define UTF8_RANGE_SKIP_ALIGN 1024
+#include "range_skip.h"
+
+/*
  * Every byte has to be within a range, which the three bytes in front of it
  * decide. Range table, map range index to min value and size; the ranges wrap
  * around and one of size 0 has nothing in it:
@@ -124,21 +139,16 @@ static inline __m512i utf8_range_load_tail(const unsigned char *src, int64_t src
     return _mm512_maskz_permutexvar_epi8(left, from, _mm512_loadu_si512(src + src_len - 64));
 }
 
+static inline bool utf8_range_is_ascii64(const unsigned char *src)
+{
+    return _mm512_movepi8_mask(_mm512_loadu_si512(src)) == 0;
+}
+
 // gocc: utf8_valid_range_avx512(src string) bool
 bool utf8_valid_range_avx512(const unsigned char *src, int64_t src_len)
 {
-    /*
-     * The ASCII at the start: nothing is due there. last64 is the last place
-     * 64 bytes can be read at, there is none in a short input.
-     */
-    const int64_t last64 = src_len - 64;
-    int64_t ascii_len = 0;
-
-    while (ascii_len <= last64 && _mm512_movepi8_mask(_mm512_loadu_si512(src + ascii_len)) == 0)
-        ascii_len += 64;
-
-    src += ascii_len;
-    src_len -= ascii_len;
+    /* The ASCII at the start: nothing is due there */
+    utf8_range_skip_ascii(&src, &src_len);
 
     /* Nothing left: the input was ASCII, or empty */
     if (src_len == 0)
@@ -161,7 +171,46 @@ bool utf8_valid_range_avx512(const unsigned char *src, int64_t src_len)
         src += 64;
         src_len -= 64;
 
-        /* The blocks after it have the bytes in front of them in memory */
+        /*
+         * The blocks after it have the bytes in front of them in memory.
+         * Asking after every one of them whether to look for ASCII is too
+         * much: in a long input UTF8_RANGE_CHECKS bytes of them go in one
+         * run, see range_skip.h for what follows a run.
+         */
+        utf8_range_skip skip = UTF8_RANGE_SKIP_INIT;
+
+        while (src_len >= UTF8_RANGE_CHECKS + UTF8_RANGE_SKIP_LEFT)
+        {
+            const unsigned char *const checks_end = src + UTF8_RANGE_CHECKS;
+
+            do
+            {
+                if (utf8_range_check(_mm512_loadu_si512(src), _mm512_loadu_si512(src - 1),
+                                     _mm512_loadu_si512(src - 2), _mm512_loadu_si512(src - 3),
+                                     second_range_tbl, range_min_tbl, range_size_tbl) != UINT64_MAX)
+                    return false;
+
+                src += 64;
+            } while (src != checks_end);
+            src_len -= UTF8_RANGE_CHECKS;
+
+            /*
+             * Two blocks of ASCII at the end of the run leave nothing due
+             * after it, and the ASCII that follows is valid as it is. The
+             * block after that ASCII has ASCII in front of it in memory.
+             */
+            const __m512i run_end = _mm512_or_si512(_mm512_loadu_si512(src - 64), _mm512_loadu_si512(src - 128));
+
+            if (utf8_range_skip_due(&skip, _mm512_movepi8_mask(run_end) == 0, src_len))
+            {
+                const int64_t before = src_len;
+
+                utf8_range_skip_ascii(&src, &src_len);
+                utf8_range_skip_done(&skip, before - src_len);
+            }
+        }
+
+        /* The rest of it, and a short input */
         while (src_len >= 64)
         {
             if (utf8_range_check(_mm512_loadu_si512(src), _mm512_loadu_si512(src - 1),

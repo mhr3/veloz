@@ -8,6 +8,18 @@
 #include "range_scalar.h"
 
 /*
+ * A look pays from four blocks on, and at most 64 blocks in a row have to end
+ * in ASCII for one. A failed look costs what four blocks do: there is none
+ * with less than 16 left.
+ */
+#define UTF8_RANGE_SKIP_FIRST 1
+#define UTF8_RANGE_SKIP_PAYS 256
+#define UTF8_RANGE_SKIP_WANTED_MAX 64
+#define UTF8_RANGE_SKIP_LEFT 1024
+#define UTF8_RANGE_SKIP_ALIGN 1024
+#include "range_skip.h"
+
+/*
  * Every byte has to be within a range, which the three bytes in front of it
  * decide. Range table, map range index to min value and size; the ranges wrap
  * around and one of size 0 has nothing in it:
@@ -153,20 +165,6 @@ static inline bool utf8_range_is_ascii64(const unsigned char *src)
     return _mm256_movemask_epi8(_mm256_or_si256(input0, input1)) == 0;
 }
 
-/* Steps over the ASCII at src, 64 bytes at a time */
-static inline void utf8_range_skip_ascii(const unsigned char **src, int64_t *src_len)
-{
-    /* The last place 64 bytes can be read at, there is none in a short input */
-    const int64_t last64 = *src_len - 64;
-    int64_t at = 0;
-
-    while (at <= last64 && utf8_range_is_ascii64(*src + at))
-        at += 64;
-
-    *src += at;
-    *src_len -= at;
-}
-
 // gocc: utf8_valid_range_avx2(src string) bool
 bool utf8_valid_range_avx2(const unsigned char *src, int64_t src_len)
 {
@@ -193,13 +191,32 @@ bool utf8_valid_range_avx2(const unsigned char *src, int64_t src_len)
         const __m256i range_min_tbl = _mm256_loadu_si256((const __m256i *)_range_min_tbl);
         const __m256i range_size_tbl = _mm256_loadu_si256((const __m256i *)_range_size_tbl);
 
-        /* How many blocks of nothing but ASCII there were in a row */
-        int ascii_blocks = 0;
+        /* Whether to look for ASCII in front of the next block, see range_skip.h */
+        utf8_range_skip skip = UTF8_RANGE_SKIP_INIT;
+        bool look = false;
 
         while (src_len >= 64)
         {
-            const __m256i input0 = _mm256_loadu_si256((const __m256i *)src);
-            const __m256i input1 = _mm256_loadu_si256((const __m256i *)(src + 32));
+            __m256i input0 = _mm256_loadu_si256((const __m256i *)src);
+            __m256i input1 = _mm256_loadu_si256((const __m256i *)(src + 32));
+
+            if (look)
+            {
+                const int64_t before = src_len;
+
+                if (_mm256_movemask_epi8(_mm256_or_si256(input0, input1)) == 0)
+                {
+                    src += 64;
+                    src_len -= 64;
+                    utf8_range_skip_ascii(&src, &src_len);
+                    if (src_len < 64)
+                        break;
+
+                    input0 = _mm256_loadu_si256((const __m256i *)src);
+                    input1 = _mm256_loadu_si256((const __m256i *)(src + 32));
+                }
+                utf8_range_skip_done(&skip, before - src_len);
+            }
 
             const __m256i valid0 = utf8_range_process_block(input0, prev_input,
                                        e0_ef_tbl, f0_ff_tbl, range_min_tbl, range_size_tbl);
@@ -215,18 +232,12 @@ bool utf8_valid_range_avx2(const unsigned char *src, int64_t src_len)
             src_len -= 64;
 
             /*
-             * A block of ASCII leaves nothing due after it, and the ASCII
-             * that follows is valid as it is, so that can be skipped. The
-             * branch to do so is cheap only if the processor guesses it,
-             * which it does not in text that has a few bytes of ASCII here
-             * and there: skip after 8 blocks of nothing but ASCII in a row.
-             * The last bytes of prev_input are ASCII as well, which is all
-             * the next block needs of it.
+             * ASCII at the end of the block leaves nothing due after it, and
+             * the ASCII that follows is valid as it is. The last bytes of
+             * prev_input are ASCII as well, which is all the block after the
+             * ASCII needs of it.
              */
-            const bool is_ascii = _mm256_movemask_epi8(_mm256_or_si256(input0, input1)) == 0;
-            ascii_blocks = is_ascii ? ascii_blocks + 1 : 0;
-            if (ascii_blocks >= 8)
-                utf8_range_skip_ascii(&src, &src_len);
+            look = utf8_range_skip_due(&skip, utf8_range_is_ascii8(src - 8), src_len);
         }
 
         while (src_len >= 32)
