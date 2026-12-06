@@ -129,9 +129,43 @@ static inline bool utf8_range_is_ascii64(const unsigned char *src)
     return vmaxvq_u32(vreinterpretq_u32_u8(not_ascii)) == 0;
 }
 
+/* Tells whether the len bytes at src are ASCII, for less than 8 of them */
+static inline bool utf8_range_is_ascii_tail(const unsigned char *src, int64_t len)
+{
+    if (len >= 4)
+    {
+        /* The first four and the last four, which is all of them */
+        uint32_t first, last;
+        __builtin_memcpy(&first, src, sizeof(first));
+        __builtin_memcpy(&last, src + len - 4, sizeof(last));
+
+        return ((first | last) & 0x80808080u) == 0;
+    }
+
+    if (len == 0)
+        return true;
+
+    /* 1 to 3 of them: the first one, the one in the middle and the last one */
+    return ((src[0] | src[len >> 1] | src[len - 1]) & 0x80) == 0;
+}
+
 // gocc: utf8_valid_range(src string) bool
 bool utf8_valid_range(const unsigned char *src, int64_t src_len)
 {
+    /*
+     * The ASCII at the start, nothing is due there: 64 and then 8 bytes at a
+     * time, and what an input that is ASCII alone has left after that in one
+     * go, so that the scalar code gets none of it.
+     */
+    utf8_range_skip_ascii(&src, &src_len);
+    while (src_len >= 8 && utf8_range_is_ascii8(src))
+    {
+        src += 8;
+        src_len -= 8;
+    }
+    if (src_len < 8 && utf8_range_is_ascii_tail(src, src_len))
+        return true;
+
     if (src_len > 16)
     {
         uint8x16_t prev_input = vdupq_n_u8(0);

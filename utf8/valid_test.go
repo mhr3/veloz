@@ -178,7 +178,7 @@ func TestValidEmpty(t *testing.T) {
 // every kind of sequence at every place in the blocks, behind ASCII and
 // behind longer characters, with nothing, a little and a lot of ASCII after
 // it. All of that with a character in front as well, for the ASCII not to be
-// the start of the input, which on arm64 the kernel does not get to see.
+// the start of the input.
 func TestValidBlocks(t *testing.T) {
 	sequences := []string{
 		"é", "日", "😀",
@@ -201,6 +201,34 @@ func TestValidBlocks(t *testing.T) {
 								t.Fatalf("%s: ValidString(%q) = %v, want %v", kernel, s, got, want)
 							}
 						}
+					}
+				}
+			}
+		}
+	})
+}
+
+// A kernel takes the ASCII at the start of the input in steps of 64 and of 8
+// bytes, and what is left of it in one go, where it reads some of the bytes
+// twice and some of a short input not at all if it gets that wrong. Put
+// every kind of sequence at every place of every short input, with ASCII
+// around it.
+func TestValidShort(t *testing.T) {
+	sequences := []string{
+		"", "é", "日", "😀",
+		// cut short, or without a lead byte
+		"\x80", "\xc2", "\xe6\x97", "\xf0\x9f\x98",
+		// never valid
+		"\xc0\x80", "\xe0\x9f\xbf", "\xed\xa0\x80", "\xf4\x90\x80\x80", "\xff",
+	}
+
+	forEachKernel(func(kernel string) {
+		for n := range 90 {
+			for _, seq := range sequences {
+				for at := 0; at+len(seq) <= n; at++ {
+					s := strings.Repeat("a", at) + seq + strings.Repeat("a", n-at-len(seq))
+					if got, want := ValidString(s), stdlib.ValidString(s); got != want {
+						t.Fatalf("%s: ValidString(%q) = %v, want %v", kernel, s, got, want)
 					}
 				}
 			}
