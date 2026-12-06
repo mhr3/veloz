@@ -123,8 +123,10 @@ static inline bool utf8_range_is_ascii64(const unsigned char *src)
 {
     const uint8x16x4_t input = vld1q_u8_x4(src);
     const uint8x16_t any = vorrq_u8(vorrq_u8(input.val[0], input.val[1]), vorrq_u8(input.val[2], input.val[3]));
+    /* All ones in the bytes that are not ASCII: the maximum of four bytes at once does not tell of each of them */
+    const uint8x16_t not_ascii = vcltzq_s8(vreinterpretq_s8_u8(any));
 
-    return vmaxvq_u8(any) < 0x80;
+    return vmaxvq_u32(vreinterpretq_u32_u8(not_ascii)) == 0;
 }
 
 // gocc: utf8_valid_range(src string) bool
