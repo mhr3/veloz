@@ -174,13 +174,11 @@ func TestValidEmpty(t *testing.T) {
 }
 
 // The kernels take the input in blocks and carry what a block ends with over
-// to the next one, and they step over ASCII: the NEON one after a block that
-// ends in ASCII, the AVX2 one at the start of the input and after 512 bytes
-// of it, the AVX-512 one at the start. Put every kind of sequence at every
-// place in the blocks, behind ASCII and behind longer characters, with
-// nothing, a little and a lot of ASCII after it. All of that with a character
-// in front as well, for the ASCII not to be the start of the input, which on
-// arm64 the kernel does not get to see.
+// to the next one, and they step over ASCII at the start of the input. Put
+// every kind of sequence at every place in the blocks, behind ASCII and
+// behind longer characters, with nothing, a little and a lot of ASCII after
+// it. All of that with a character in front as well, for the ASCII not to be
+// the start of the input, which on arm64 the kernel does not get to see.
 func TestValidBlocks(t *testing.T) {
 	sequences := []string{
 		"é", "日", "😀",
@@ -199,6 +197,54 @@ func TestValidBlocks(t *testing.T) {
 					for _, seq := range sequences {
 						for _, after := range []int{0, 9, 150} {
 							s := front + seq + strings.Repeat("a", after)
+							if got, want := ValidString(s), stdlib.ValidString(s); got != want {
+								t.Fatalf("%s: ValidString(%q) = %v, want %v", kernel, s, got, want)
+							}
+						}
+					}
+				}
+			}
+		}
+	})
+}
+
+// The kernels step over ASCII in the middle of the input as well, 64 bytes
+// at a time: the NEON and the AVX2 one after a block that ends in ASCII, the
+// AVX-512 one after 1024 bytes of blocks that do, each of them only with
+// enough of the input left, and none of them once ASCII was looked for and
+// little of it found. Put a sequence in front of a run of ASCII and one
+// behind it, at every place in the blocks, for runs that are not stepped
+// over, that are, and that are long enough for the steps to go on from a
+// multiple of 64. With a character in front, and with text in front that
+// has too little ASCII in a row to be worth looking for.
+func TestValidSkip(t *testing.T) {
+	sequences := []string{
+		"é", "日", "😀",
+		// cut short, or without a lead byte
+		"\x80", "\xc2", "\xe6\x97", "\xf0\x9f\x98",
+		// never valid
+		"\xc0\x80", "\xe0\x9f\xbf", "\xed\xa0\x80", "\xf4\x90\x80\x80", "\xff",
+	}
+	mixed := strings.Repeat("é"+strings.Repeat("a", 20), 60)
+
+	forEachKernel(func(kernel string) {
+		for _, start := range []string{"é", mixed} {
+			for at := range 1100 {
+				// every place in a block, and some of the ones in 1024 bytes
+				if at >= 200 && at%7 != 0 {
+					continue
+				}
+				front := start + strings.Repeat("a", at)
+
+				for _, run := range []int{70, 300, 1100, 13000} {
+					ascii := strings.Repeat("a", run)
+
+					for _, seq := range sequences {
+						for _, s := range []string{
+							front + seq + ascii + "é" + ascii[:70],
+							front + "é" + ascii + seq + ascii[:70],
+							front + "é" + ascii + seq,
+						} {
 							if got, want := ValidString(s), stdlib.ValidString(s); got != want {
 								t.Fatalf("%s: ValidString(%q) = %v, want %v", kernel, s, got, want)
 							}

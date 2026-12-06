@@ -8,6 +8,18 @@
 #include "range_scalar.h"
 
 /*
+ * A look pays from two blocks on, and at most 64 blocks in a row have to end
+ * in ASCII for one. A failed look costs what three blocks do: there is none
+ * with less than four left.
+ */
+#define UTF8_RANGE_SKIP_FIRST 1
+#define UTF8_RANGE_SKIP_PAYS 128
+#define UTF8_RANGE_SKIP_WANTED_MAX 64
+#define UTF8_RANGE_SKIP_LEFT 256
+#define UTF8_RANGE_SKIP_ALIGN 256
+#include "range_skip.h"
+
+/*
  * Every byte has to be within a range, which the three bytes in front of it
  * decide. Range table, map range index to min value and size; the ranges wrap
  * around and one of size 0 has nothing in it:
@@ -107,6 +119,14 @@ static inline bool utf8_range_is_ascii8(const unsigned char *src)
     return (data64 & 0x8080808080808080ull) == 0;
 }
 
+static inline bool utf8_range_is_ascii64(const unsigned char *src)
+{
+    const uint8x16x4_t input = vld1q_u8_x4(src);
+    const uint8x16_t any = vorrq_u8(vorrq_u8(input.val[0], input.val[1]), vorrq_u8(input.val[2], input.val[3]));
+
+    return vmaxvq_u8(any) < 0x80;
+}
+
 // gocc: utf8_valid_range(src string) bool
 bool utf8_valid_range(const unsigned char *src, int64_t src_len)
 {
@@ -125,8 +145,22 @@ bool utf8_valid_range(const unsigned char *src, int64_t src_len)
         const uint8x16_t const_e0 = vdupq_n_u8(0xE0);
         const uint8x16_t const_f0 = vdupq_n_u8(0xF0);
 
+        /* Whether to look for ASCII in front of the next block, see range_skip.h */
+        utf8_range_skip skip = UTF8_RANGE_SKIP_INIT;
+        bool look = false;
+
         while (src_len >= 64)
         {
+            if (look)
+            {
+                const int64_t before = src_len;
+
+                utf8_range_skip_ascii(&src, &src_len);
+                utf8_range_skip_done(&skip, before - src_len);
+                if (src_len < 64)
+                    break;
+            }
+
             const uint8x16x4_t input = vld1q_u8_x4(src);
 
             const uint8x16_t valid0 = utf8_range_process_block(input.val[0], prev_input,
@@ -152,18 +186,11 @@ bool utf8_valid_range(const unsigned char *src, int64_t src_len)
 
             /*
              * ASCII at the end of the block leaves nothing due after it, and
-             * the ASCII that follows is valid as it is: skip it, 8 bytes at a
-             * time. The last bytes of prev_input are ASCII as well, which is
-             * all the next block needs of it.
+             * the ASCII that follows is valid as it is. The last bytes of
+             * prev_input are ASCII as well, which is all the block after the
+             * ASCII needs of it.
              */
-            if (utf8_range_is_ascii8(src - 8))
-            {
-                /* The last place 8 bytes can be read at */
-                const unsigned char *const last8 = src + src_len - 8;
-                while (src <= last8 && utf8_range_is_ascii8(src))
-                    src += 8;
-                src_len = last8 + 8 - src;
-            }
+            look = utf8_range_skip_due(&skip, utf8_range_is_ascii8(src - 8), src_len);
         }
 
         while (src_len >= 16)
