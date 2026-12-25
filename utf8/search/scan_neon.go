@@ -33,3 +33,6 @@ func scanGeorgianNeon(haystack string, needle *needleWindow) int
 
 //go:noescape
 func scanCaselessNeon(haystack string, probes *needleProbes) int
+
+//go:noescape
+func scanProbesNeon(haystack string, probes *maskedProbes) int

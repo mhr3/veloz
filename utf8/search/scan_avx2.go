@@ -33,3 +33,6 @@ func scanGeorgianAVX2(haystack string, needle *needleWindow) int
 
 //go:noescape
 func scanCaselessAVX2(haystack string, probes *needleProbes) int
+
+//go:noescape
+func scanProbesAVX2(haystack string, probes *maskedProbes) int
