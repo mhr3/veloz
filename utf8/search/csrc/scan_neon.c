@@ -1230,3 +1230,74 @@ int64_t index_fold_scan_caseless_neon(const unsigned char *haystack, int64_t hay
 
     return ((haystack_len - reach) << 2) | INDEX_FOLD_SCAN_END;
 }
+
+/* The kernel for the bits of three bytes that a fold leaves alone. */
+
+/* maskedProbes of scan.go */
+typedef struct {
+    uint8_t offsets[3];
+    uint8_t bytes[3];
+    uint8_t masks[3];
+    uint8_t reach;
+} index_fold_masked_probes_t;
+
+_Static_assert(sizeof(index_fold_masked_probes_t) == 10, "the masked probes are not as scan.go has them");
+
+/*
+ * The kernel for a needle without a case, with a mask for each of the bytes:
+ * a position is a candidate if the haystack has the three there in the bits
+ * of their masks. Nothing is folded, the bits that differ between the cases
+ * of a character are the ones left out. There is no alarm: the bytes are of
+ * characters that all the characters equal to them have the bytes of, but
+ * for the bits left out. The steps and the end are the ones of the kernel
+ * for a needle without a case.
+ */
+// gocc: scanProbesNeon(haystack []byte, probes *maskedProbes) int
+// gocc-variant: scanProbesNeonString(haystack string, probes *maskedProbes) int
+int64_t index_fold_scan_probes_neon(const unsigned char *haystack, int64_t haystack_len,
+                                    const void *masked_probes)
+{
+    const index_fold_masked_probes_t *probes = (const index_fold_masked_probes_t *)masked_probes;
+    const int64_t reach = probes->reach;
+
+    const unsigned char *first_at = haystack + probes->offsets[0];
+    const unsigned char *second_at = haystack + probes->offsets[1];
+    const unsigned char *third_at = haystack + probes->offsets[2];
+
+    const uint8x16_t first = vdupq_n_u8(probes->bytes[0]);
+    const uint8x16_t second = vdupq_n_u8(probes->bytes[1]);
+    const uint8x16_t third = vdupq_n_u8(probes->bytes[2]);
+
+    const uint8x16_t first_mask = vdupq_n_u8(probes->masks[0]);
+    const uint8x16_t second_mask = vdupq_n_u8(probes->masks[1]);
+    const uint8x16_t third_mask = vdupq_n_u8(probes->masks[2]);
+
+    /* Where the last step is */
+    const int64_t last = haystack_len - reach - 64;
+    if (last < 0)
+        return INDEX_FOLD_SCAN_END;
+
+    for (int64_t position = 0;; position = position + 64 < last ? position + 64 : last) {
+        uint8x16_t found[4];
+        for (sz_size_t register_index = 0; register_index != 4; ++register_index) {
+            const int64_t at = position + 16 * (int64_t)register_index;
+            found[register_index] = vandq_u8(
+                vandq_u8(vceqq_u8(vandq_u8(vld1q_u8(first_at + at), first_mask), first),
+                         vceqq_u8(vandq_u8(vld1q_u8(second_at + at), second_mask), second)),
+                vceqq_u8(vandq_u8(vld1q_u8(third_at + at), third_mask), third));
+        }
+
+        const uint8x16_t any = vorrq_u8(vorrq_u8(found[0], found[1]), vorrq_u8(found[2], found[3]));
+        if (vmaxvq_u32(vreinterpretq_u32_u8(any)) == 0) {
+            if (position == last)
+                break;
+            continue;
+        }
+
+        const uint64_t candidates = (uint64_t)sz_utf8_uncased_neon_movemask_u8x16x2_(found[0], found[1]) |
+                                    (uint64_t)sz_utf8_uncased_neon_movemask_u8x16x2_(found[2], found[3]) << 32;
+        return ((position + __builtin_ctzll(candidates)) << 2) | INDEX_FOLD_SCAN_CANDIDATE;
+    }
+
+    return ((haystack_len - reach) << 2) | INDEX_FOLD_SCAN_END;
+}
