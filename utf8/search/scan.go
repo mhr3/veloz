@@ -146,14 +146,24 @@ func indexOnce(haystack, needle string, simple bool) (start, end int) {
 		return indexSerial(haystack, needle, simple)
 	}
 
-	// A pattern for this haystack alone, which does not leave the stack
+	// A pattern for this haystack alone, which does not leave the stack. It
+	// has its window picked if the search needs it.
 	p := Pattern{needle: needle, ignoreCase: true, simple: simple}
-	p.compile()
+	p.compileProbes()
 	return p.index(haystack)
 }
 
 // compile picks how the needle is searched for, which is not empty.
 func (p *Pattern) compile() {
+	if p.compileProbes(); p.kind == 0 {
+		p.compileWindow()
+	}
+}
+
+// compileProbes picks the search for a needle that has one without a
+// window: by its bytes, or with the probe kernel. The kind of another one is
+// left zero.
+func (p *Pattern) compileProbes() {
 	needle := p.needle
 	// Under the simple folding the Kelvin sign and the long s are all that
 	// folds to an ASCII character, so an ASCII needle without a k and an s
@@ -186,7 +196,12 @@ func (p *Pattern) compile() {
 			p.runHead, p.fromRun = needle[:anchor], needle[anchor:]
 		}
 	}
+}
 
+// compileWindow picks the kernel of a script and the window for it, or the
+// search in Go alone.
+func (p *Pattern) compileWindow() {
+	needle := p.needle
 	p.kind = kindSerial
 	analyzeNeedle(needle, &p.window)
 	if !hasScanKernel(p.window.script) {
@@ -230,10 +245,15 @@ func (p *Pattern) index(haystack string) (start, end int) {
 // indexFolded is the search with the kernel of a script, or in Go alone
 // without one, for the matches that have their window from a position on.
 func (p *Pattern) indexFolded(haystack string, position int) (start, end int) {
+	// The pattern of indexOnce, which is of one search
+	if p.kind == 0 {
+		p.compileWindow()
+	}
 	if p.kind == kindSerial {
 		return indexSerial(haystack, p.needle, p.simple)
 	}
-	return p.scan(haystack, position)
+	start, end, _ = p.scan(haystack, position, len(haystack))
+	return start, end
 }
 
 // The bytes a step of the probe kernel looks at
@@ -243,19 +263,25 @@ const probeStep = 64
 // stay with it: these, and one more for every 1<<probeFailureShift bytes it
 // has gone through. A candidate that is no match costs as much as the kernel
 // of a script takes for a hundred bytes or two, where the haystack has the
-// needle up to a rune or two behind its run.
+// needle up to a rune or two behind its run. With more of them the kernel of
+// the script has the next probeStretch bytes. A text is searched as fast
+// with twice and with half as many: it has few such places, or is full of
+// them.
 const (
-	probeFailures     = 4
-	probeFailureShift = 7
+	probeFailures     = 2
+	probeFailureShift = 8
+	probeStretch      = 4096
 )
 
 // indexProbes is the search with the probe kernel. The kernel finds the
 // places where the haystack has three bytes of a run of the needle, in the
-// bits no fold changes, and the needle is compared at them here. A haystack
-// that has those all over it without the needle is left to the search that
-// folds.
+// bits no fold changes, and the needle is compared at them here. A stretch
+// of the haystack that has those all over it without the needle is left to
+// the search that folds.
 func (p *Pattern) indexProbes(haystack string) (start, end int) {
-	position, failures := 0, 0
+	// Where the kernel goes on, and the candidates that were no match since
+	// it came back
+	position, since, failures := 0, 0, 0
 	for {
 		result := scanProbes(haystack[position:], &p.masked)
 		at := position + result>>2
@@ -267,12 +293,29 @@ func (p *Pattern) indexProbes(haystack string) (start, end int) {
 			return start, end
 		}
 		position = at + 1
-		if failures++; failures > probeFailures+at>>probeFailureShift {
-			// A match that has its run from here on has its window no more
-			// in front of it than the needle has runes in front of the run:
-			// a character has four bytes at most, and folds to three runes
-			return p.indexFolded(haystack, max(0, position-12*len(p.runHead)))
+		if failures++; failures <= probeFailures+(at-since)>>probeFailureShift {
+			continue
 		}
+
+		// The pattern of indexOnce has no window yet
+		if p.kind == 0 {
+			p.compileWindow()
+		}
+		if p.kind != kindKernel {
+			return indexSerial(haystack, p.needle, p.simple)
+		}
+		// The window of a match is no more bytes from its run than twelve for
+		// each byte the needle has between them: a character has four bytes
+		// at most, and folds to three runes. So the matches with their run
+		// from here on have their window from there on, and the ones with
+		// their window behind the stretch have their run from there on.
+		from := max(0, position-12*len(p.runHead))
+		start, end, next := p.scan(haystack, from, position+probeStretch)
+		if start >= 0 || next == len(haystack) {
+			return start, end
+		}
+		position = max(position, next-12*int(p.window.start))
+		since, failures = position, 0
 	}
 }
 
@@ -407,31 +450,44 @@ func asciiAlarms(window []byte, simple bool) uint32 {
 }
 
 // scan goes through the haystack with the kernel, and deals with what the
-// kernel stops at.
-func (c *compiled) scan(haystack string, position int) (start, end int) {
-	for {
-		result := scanString(c.window.script, haystack[position:], &c.window)
+// kernel stops at: for the matches that have their window from a position on
+// and in front of another. next is how far it got without a match, which is
+// the end of the haystack if that is where it was to stop, and can be short
+// of where it was to stop if it is not.
+func (c *compiled) scan(haystack string, position, to int) (start, end, next int) {
+	// The kernel has the chunks that the last of the places is in
+	bound := min(len(haystack), to+3*scanChunk)
+	for position < to {
+		result := scanString(c.window.script, haystack[position:bound], &c.window)
 		at := position + result>>2
 
-		switch result & 3 {
-		case resultCandidate:
+		switch {
+		case result&3 == resultEnd:
+			if bound < len(haystack) {
+				return -1, -1, at
+			}
+			start, end = c.scanEnd(haystack, at)
+			return start, end, len(haystack)
+
+		case at >= to:
+			return -1, -1, to
+
+		case result&3 == resultCandidate:
 			if start, end, ok := c.verifyWindow(haystack, at); ok {
-				return start, end
+				return start, end, at
 			}
 			position = at + 1
 
-		case resultDanger:
+		default:
 			// The kernel looked at none of the places in the chunk
 			zoneEnd := at + scanChunk
 			if start, end, ok := c.searchZone(haystack, at, zoneEnd); ok {
-				return start, end
+				return start, end, at
 			}
 			position = zoneEnd
-
-		default:
-			return c.scanEnd(haystack, at)
 		}
 	}
+	return -1, -1, to
 }
 
 // scanEnd searches what the haystack has from at on, which is less than a
