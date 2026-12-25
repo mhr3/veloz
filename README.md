@@ -12,6 +12,7 @@ Another motivation for veloz is maintainability. Many Go packages rely on hand-r
 - Case-insensitive ASCII string comparison (`EqualFold`)
 - Case-insensitive ASCII substring search (`IndexFold`)
 - Fast UTF-8 validation
+- Case-insensitive UTF-8 substring search and comparison, under the full and the simple case folding of Unicode (`utf8/search`)
 - SIMD support for amd64 (AVX-512, AVX2, SSE4.1) and arm64 (NEON)
 - Pure Go fallback for other architectures
 
@@ -79,6 +80,39 @@ func main() {
 
     // The same for a []byte
     fmt.Println(utf8.Valid([]byte("Hello, 世界!")))         // true
+}
+```
+
+### UTF-8 Search
+
+The `utf8/search` package finds a string in UTF-8 text without regard to case. Its interface is the
+one of `golang.org/x/text/search`, with the case foldings of Unicode in place of the collation of a
+language:
+
+```go
+package main
+
+import (
+    "fmt"
+
+    "github.com/mhr3/veloz/utf8/search"
+)
+
+func main() {
+    // Under the full case folding a character can match more than one: ß matches "ss"
+    m := search.New(search.IgnoreCase)
+    fmt.Println(m.IndexString("Die Straße", "STRASSE"))  // 4 11
+    fmt.Println(m.EqualString("Straße", "STRASSE"))      // true
+
+    // Under the simple case folding a character matches one character
+    simple := search.New(search.SimpleFold)
+    fmt.Println(simple.IndexString("Die Straße", "STRASSE"))  // -1 -1
+    fmt.Println(simple.IndexString("Die Straße", "STRAẞE"))   // 4 11
+
+    // A pattern that is searched for more than once is compiled
+    p := m.CompileString("strasse")
+    fmt.Println(p.IndexString("Die Straße"))           // 4 11
+    fmt.Println(p.Index([]byte("Die STRASSE")))        // 4 11
 }
 ```
 
