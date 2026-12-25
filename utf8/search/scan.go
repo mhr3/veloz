@@ -129,6 +129,9 @@ type compiled struct {
 	probed           bool
 	masked           maskedProbes
 	runHead, fromRun string
+	// The candidates that can be no match, as a shift of the bytes gone
+	// through (probeFailureShift)
+	failureShift uint8
 }
 
 // probeKernel is whether a needle with a run for the probe kernel is
@@ -194,6 +197,10 @@ func (p *Pattern) compileProbes() {
 		var anchor int
 		if p.masked, anchor, p.probed = pickStableProbes(needle); p.probed {
 			p.runHead, p.fromRun = needle[:anchor], needle[anchor:]
+			p.failureShift = probeFailureShift
+			if p.masked.bytes[0]|p.masked.bytes[1]|p.masked.bytes[2] < stdutf8.RuneSelf {
+				p.failureShift = probeFailureShiftASCII
+			}
 		}
 	}
 }
@@ -267,10 +274,15 @@ const probeStep = 64
 // the script has the next probeStretch bytes. A text is searched as fast
 // with twice and with half as many: it has few such places, or is full of
 // them.
+//
+// A run of ASCII characters is one the ASCII kernels have a window in, and
+// they take a quarter of the time the kernel of a script does: a candidate
+// that is no match costs four times the bytes.
 const (
-	probeFailures     = 2
-	probeFailureShift = 8
-	probeStretch      = 4096
+	probeFailures          = 2
+	probeFailureShift      = 8
+	probeFailureShiftASCII = 10
+	probeStretch           = 4096
 )
 
 // indexProbes is the search with the probe kernel. The kernel finds the
@@ -293,7 +305,7 @@ func (p *Pattern) indexProbes(haystack string) (start, end int) {
 			return start, end
 		}
 		position = at + 1
-		if failures++; failures <= probeFailures+(at-since)>>probeFailureShift {
+		if failures++; failures <= probeFailures+(at-since)>>p.failureShift {
 			continue
 		}
 
