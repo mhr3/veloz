@@ -123,7 +123,18 @@ type compiled struct {
 	pivot foldedRunes
 	// The bytes the kernel for a needle without a case looks for
 	probes needleProbes
+
+	// The search starts with the probe kernel, which looks for masked. The
+	// needle in front of the run the probes are of, and from the run on.
+	probed           bool
+	masked           maskedProbes
+	runHead, fromRun string
 }
+
+// probeKernel is whether a needle with a run for the probe kernel is
+// searched for with it. The tests and the benchmarks turn it off for the
+// search without it.
+var probeKernel = true
 
 // indexOnce is the search for a needle that is not compiled, and not empty.
 func indexOnce(haystack, needle string, simple bool) (start, end int) {
@@ -165,6 +176,17 @@ func (p *Pattern) compile() {
 		return
 	}
 
+	p.fold = fullFold()
+	if p.simple {
+		p.fold = simpleFold()
+	}
+	if probeKernel && hasProbeKernel() {
+		var anchor int
+		if p.masked, anchor, p.probed = pickStableProbes(needle); p.probed {
+			p.runHead, p.fromRun = needle[:anchor], needle[anchor:]
+		}
+	}
+
 	p.kind = kindSerial
 	analyzeNeedle(needle, &p.window)
 	if !hasScanKernel(p.window.script) {
@@ -179,10 +201,8 @@ func (p *Pattern) compile() {
 	p.windowLength = int(p.window.foldedLength)
 	p.alarm = p.window.script != scriptASCII
 
-	p.fold = fullFold()
 	p.window.alarms = ^uint32(0)
 	if p.simple {
-		p.fold = simpleFold()
 		p.window.alarms = 0
 	}
 	if p.window.script == scriptASCIIAlarm {
@@ -200,10 +220,100 @@ func (p *Pattern) index(haystack string) (start, end int) {
 		return foundAt(ascii.IndexFoldString(haystack, p.needle), len(p.needle))
 	case kindCaseless:
 		return p.indexCaseless(haystack)
-	case kindSerial:
+	}
+	if p.probed {
+		return p.indexProbes(haystack)
+	}
+	return p.indexFolded(haystack, 0)
+}
+
+// indexFolded is the search with the kernel of a script, or in Go alone
+// without one, for the matches that have their window from a position on.
+func (p *Pattern) indexFolded(haystack string, position int) (start, end int) {
+	if p.kind == kindSerial {
 		return indexSerial(haystack, p.needle, p.simple)
 	}
-	return p.scan(haystack)
+	return p.scan(haystack, position)
+}
+
+// The bytes a step of the probe kernel looks at
+const probeStep = 64
+
+// How many candidates of the probe kernel can be no match for the search to
+// stay with it: these, and one more for every 1<<probeFailureShift bytes it
+// has gone through. A candidate that is no match costs as much as the kernel
+// of a script takes for a hundred bytes or two, where the haystack has the
+// needle up to a rune or two behind its run.
+const (
+	probeFailures     = 4
+	probeFailureShift = 7
+)
+
+// indexProbes is the search with the probe kernel. The kernel finds the
+// places where the haystack has three bytes of a run of the needle, in the
+// bits no fold changes, and the needle is compared at them here. A haystack
+// that has those all over it without the needle is left to the search that
+// folds.
+func (p *Pattern) indexProbes(haystack string) (start, end int) {
+	position, failures := 0, 0
+	for {
+		result := scanProbes(haystack[position:], &p.masked)
+		at := position + result>>2
+		if result&3 == resultEnd {
+			return p.probesEnd(haystack, at)
+		}
+
+		if start, end, ok := p.verifyRun(haystack, at); ok {
+			return start, end
+		}
+		position = at + 1
+		if failures++; failures > probeFailures+at>>probeFailureShift {
+			// A match that has its run from here on has its window no more
+			// in front of it than the needle has runes in front of the run:
+			// a character has four bytes at most, and folds to three runes
+			return p.indexFolded(haystack, max(0, position-12*len(p.runHead)))
+		}
+	}
+}
+
+// probesEnd looks at the places the kernel left, which are less than a step
+// of it: the kernel takes them in a buffer that has zeros behind the text.
+func (p *Pattern) probesEnd(haystack string, at int) (start, end int) {
+	rest := haystack[at:]
+	reach := int(p.masked.reach)
+	// The last place the text has the three bytes from
+	last := len(rest) - reach - 1
+	if last < 0 {
+		return -1, -1
+	}
+
+	var buffer [2*probeStep + probeBytes]byte
+	copy(buffer[:], rest)
+	for position := 0; position <= last; {
+		result := scanProbesBytes(buffer[position:last+1+reach+probeStep], &p.masked)
+		found := position + result>>2
+		// Past the last place there are the zeros
+		if result&3 == resultEnd || found > last {
+			break
+		}
+		if start, end, ok := p.verifyRun(haystack, at+found); ok {
+			return start, end
+		}
+		position = found + 1
+	}
+	return -1, -1
+}
+
+// verifyRun checks a candidate of the probe kernel: a place where a match
+// would have the run the probes are of. It returns where the match starts
+// and where it ends.
+func (p *Pattern) verifyRun(haystack string, at int) (start, end int, ok bool) {
+	length, ok := matchForward(p.fold, p.fromRun, haystack[at:], 0)
+	if !ok {
+		return 0, 0, false
+	}
+	before, ok := matchBackward(p.fold, p.runHead, haystack[:at], 0)
+	return at - before, at + length, ok
 }
 
 // indexCaseless is the search for a needle without a case, which is in the
@@ -298,8 +408,7 @@ func asciiAlarms(window []byte, simple bool) uint32 {
 
 // scan goes through the haystack with the kernel, and deals with what the
 // kernel stops at.
-func (c *compiled) scan(haystack string) (start, end int) {
-	position := 0
+func (c *compiled) scan(haystack string, position int) (start, end int) {
 	for {
 		result := scanString(c.window.script, haystack[position:], &c.window)
 		at := position + result>>2
