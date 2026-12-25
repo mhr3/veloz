@@ -43,3 +43,13 @@ func hasCaselessKernel() bool {
 func scanCaseless(haystack string, probes *needleProbes) int {
 	return scanCaselessNeon(haystack, probes)
 }
+
+// hasProbeKernel reports whether there is the probe kernel.
+func hasProbeKernel() bool {
+	return true
+}
+
+// scanProbes runs the probe kernel over a text.
+func scanProbes(haystack string, probes *maskedProbes) int {
+	return scanProbesNeon(haystack, probes)
+}

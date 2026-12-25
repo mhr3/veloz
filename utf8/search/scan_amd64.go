@@ -45,3 +45,13 @@ func hasCaselessKernel() bool {
 func scanCaseless(haystack string, probes *needleProbes) int {
 	return scanCaselessAVX2(haystack, probes)
 }
+
+// hasProbeKernel reports whether there is the probe kernel.
+func hasProbeKernel() bool {
+	return cpu.X86.HasAVX2
+}
+
+// scanProbes runs the probe kernel over a text.
+func scanProbes(haystack string, probes *maskedProbes) int {
+	return scanProbesAVX2(haystack, probes)
+}
