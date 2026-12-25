@@ -7,6 +7,7 @@ import (
 	"math/bits"
 	"sync"
 	stdutf8 "unicode/utf8"
+	"unsafe"
 )
 
 // The search with the probe kernel, which folds nothing.
@@ -44,6 +45,12 @@ type maskedProbes struct {
 	// The last of the places
 	reach uint8
 }
+
+// The kernels have the same 10 bytes.
+var (
+	_ [10 - unsafe.Sizeof(maskedProbes{})]byte
+	_ [unsafe.Sizeof(maskedProbes{}) - 10]byte
+)
 
 // The folded runes of a needle that are looked at for a run, and the bytes of
 // a run the probes are taken from.
@@ -169,6 +176,10 @@ func pickStableProbes(needle string) (probes maskedProbes, anchor int, ok bool) 
 		if picked, worth := pickMasked(text[:length], mask[:length]); worth > bestWorth {
 			probes, anchor, bestWorth = picked, int(offsets[start]), worth
 		}
+		// No run behind it is worth more
+		if bestWorth == maxProbeWorth {
+			break
+		}
 	}
 	return probes, anchor, bestWorth >= minProbeWorth
 }
@@ -191,8 +202,12 @@ next:
 }
 
 // What three probes have to be worth for a search with them: two bytes that
-// tell a character from the others of its script, at the least.
-const minProbeWorth = 6
+// tell a character from the others of its script, at the least. And what
+// they are worth at the most.
+const (
+	minProbeWorth = 6
+	maxProbeWorth = 12
+)
 
 // pickMasked picks three bytes of a run with the masks of its bytes, and
 // returns what they are worth together: more for the ones that tell more of
@@ -208,7 +223,7 @@ func pickMasked(text, mask []byte) (probes maskedProbes, worth int) {
 			step = len(text) - 1
 		}
 		best, bestWorth := from, -1
-		for at, left := from, len(text); left > 0 && bestWorth < 4; left-- {
+		for at, left := from, len(text); left > 0 && bestWorth < maxProbeWorth/3; left-- {
 			value := maskedWorth(text, mask, at)
 			for _, other := range picked[:i] {
 				if other == int(text[at]&mask[at]) {

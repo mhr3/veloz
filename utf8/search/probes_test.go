@@ -263,17 +263,17 @@ func TestStabilityMasks(t *testing.T) {
 	}
 }
 
-// The search leaves the probe kernel at a place that has the three bytes
-// without the needle, and a match can have that place in front of its run:
-// "ßàø" has the bytes of "при" where the probes are. The search that folds
-// has its window there, and starts far enough in front of the place for it.
+// The search leaves the probe kernel at a place that has the run in the bits
+// of its masks without the needle, and a match can have that place in front
+// of its run: "тит" has the bytes of "ђиђ" in them. The search that folds has
+// its window there, and starts far enough in front of the place for it.
 func TestIndexProbesLeavesKernel(t *testing.T) {
 	if !hasProbeKernel() {
 		t.Skip("there is no probe kernel")
 	}
-	needle := "kßàøskпри"
+	needle := "титsђиђ"
 	probes, anchor, ok := pickStableProbes(needle)
-	if !ok || needle[anchor:] != "при" {
+	if !ok || needle[anchor:] != "ђиђ" {
 		t.Fatalf("the needle %q has probes %+v from %d on, want them of its end", needle, probes, anchor)
 	}
 	var window needleWindow
@@ -283,9 +283,23 @@ func TestIndexProbesLeavesKernel(t *testing.T) {
 
 	padding := strings.Repeat("-", 3*probeStep)
 	for fillers := range 3 * probeFailures {
-		for _, match := range []string{needle, "KSSÀØSKПРИ", "\u212aẞàøſ\u212aпри"} {
-			haystack := strings.Repeat("ßàø ", fillers) + match + padding
+		for _, match := range []string{needle, "ТИТSЂИЂ", "тит\u017fЂиђ"} {
+			haystack := strings.Repeat("тит ", fillers) + match + padding
 			checkPattern(t, needle, haystack, padding+haystack)
+		}
+	}
+
+	// And the search comes back to the probe kernel behind a stretch, where
+	// a match can have its run in the stretch and its window behind it
+	needle = "приskводаводавода"
+	probes, anchor, ok = pickStableProbes(needle)
+	if analyzeNeedle(needle, &window); !ok || anchor != 0 || window.start == 0 || !hasScanKernel(window.script) {
+		t.Fatalf("the needle %q has probes %+v from %d on and the window %+v, want the window behind the run", needle, probes, anchor, window)
+	}
+	starts := strings.Repeat("при ", probeFailures+1)
+	for length := probeStretch - 2*probeStep; length < probeStretch+2*probeStep; length++ {
+		for _, match := range []string{needle, "ПРИ\u017f\u212aВОДАВОДАВОДА"} {
+			checkPattern(t, needle, starts+strings.Repeat("-", length)+match+padding)
 		}
 	}
 }
