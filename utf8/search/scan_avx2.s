@@ -3912,3 +3912,89 @@ LBB9_7:
 
 TEXT ·scanCaselessAVX2StringInternal(SB), NOSPLIT|NOFRAME, $0-40
 	JMP ·scanCaselessAVX2(SB)
+
+TEXT ·scanProbesAVX2(SB), NOSPLIT, $0-40
+	MOVQ haystack_base+0(FP), DI
+	MOVQ haystack_len+8(FP), SI
+	MOVQ probes+24(FP), DX
+	NOP                          // (skipped)                            // push	rbp
+	NOP                          // (skipped)                            // mov	rbp, rsp
+	NOP                          // (skipped)                            // and	rsp, -8
+	MOVQ SI, AX                  // <--                                  // mov	rax, rsi
+	LONG $0x094ab60f             // MOVZX 0x9(DX), CX                    // movzx	ecx, byte ptr [rdx + 9]
+	SUBQ CX, AX                  // <--                                  // sub	rax, rcx
+	CMPQ AX, $0x40               // <--                                  // cmp	rax, 64
+	JGE  LBB10_2                 // <--                                  // jge	.LBB10_2
+	XORL AX, AX                  // <--                                  // xor	eax, eax
+	NOP                          // (skipped)                            // mov	rsp, rbp
+	NOP                          // (skipped)                            // pop	rbp
+	MOVQ AX, ret+32(FP)          // <--
+	RET                          // <--                                  // ret
+
+LBB10_2:
+	WORD         $0xb60f; BYTE $0x0a     // MOVZX 0(DX), CX                      // movzx	ecx, byte ptr [rdx]
+	ADDQ         DI, CX                  // <--                                  // add	rcx, rdi
+	LONG         $0x0172b60f             // MOVZX 0x1(DX), SI                    // movzx	esi, byte ptr [rdx + 1]
+	ADDQ         DI, SI                  // <--                                  // add	rsi, rdi
+	LONG         $0x42b60f44; BYTE $0x02 // MOVZX 0x2(DX), R8                    // movzx	r8d, byte ptr [rdx + 2]
+	ADDQ         DI, R8                  // <--                                  // add	r8, rdi
+	VPBROADCASTB 0x3(DX), Y0             // <--                                  // vpbroadcastb	ymm0, byte ptr [rdx + 3]
+	VPBROADCASTB 0x4(DX), Y1             // <--                                  // vpbroadcastb	ymm1, byte ptr [rdx + 4]
+	VPBROADCASTB 0x5(DX), Y2             // <--                                  // vpbroadcastb	ymm2, byte ptr [rdx + 5]
+	VPBROADCASTB 0x6(DX), Y3             // <--                                  // vpbroadcastb	ymm3, byte ptr [rdx + 6]
+	VPBROADCASTB 0x7(DX), Y4             // <--                                  // vpbroadcastb	ymm4, byte ptr [rdx + 7]
+	VPBROADCASTB 0x8(DX), Y5             // <--                                  // vpbroadcastb	ymm5, byte ptr [rdx + 8]
+	LEAQ         -0x40(AX), DI           // <--                                  // lea	rdi, [rax - 64]
+	XORL         DX, DX                  // <--                                  // xor	edx, edx
+
+LBB10_3:
+	VPAND    0(CX)(DX*1), Y3, Y6    // <--                                  // vpand	ymm6, ymm3, ymmword ptr [rcx + rdx]
+	VPCMPEQB Y0, Y6, Y6             // <--                                  // vpcmpeqb	ymm6, ymm6, ymm0
+	VPAND    0(SI)(DX*1), Y4, Y7    // <--                                  // vpand	ymm7, ymm4, ymmword ptr [rsi + rdx]
+	VPCMPEQB Y1, Y7, Y7             // <--                                  // vpcmpeqb	ymm7, ymm7, ymm1
+	VPAND    Y6, Y7, Y6             // <--                                  // vpand	ymm6, ymm7, ymm6
+	VPAND    0(R8)(DX*1), Y5, Y7    // <--                                  // vpand	ymm7, ymm5, ymmword ptr [r8 + rdx]
+	VPCMPEQB Y2, Y7, Y7             // <--                                  // vpcmpeqb	ymm7, ymm7, ymm2
+	VPAND    Y7, Y6, Y6             // <--                                  // vpand	ymm6, ymm6, ymm7
+	VPAND    0x20(CX)(DX*1), Y3, Y7 // <--                                  // vpand	ymm7, ymm3, ymmword ptr [rcx + rdx + 32]
+	VPCMPEQB Y0, Y7, Y7             // <--                                  // vpcmpeqb	ymm7, ymm7, ymm0
+	VPAND    0x20(SI)(DX*1), Y4, Y8 // <--                                  // vpand	ymm8, ymm4, ymmword ptr [rsi + rdx + 32]
+	VPCMPEQB Y1, Y8, Y8             // <--                                  // vpcmpeqb	ymm8, ymm8, ymm1
+	VPAND    Y7, Y8, Y7             // <--                                  // vpand	ymm7, ymm8, ymm7
+	VPAND    0x20(R8)(DX*1), Y5, Y8 // <--                                  // vpand	ymm8, ymm5, ymmword ptr [r8 + rdx + 32]
+	VPCMPEQB Y2, Y8, Y8             // <--                                  // vpcmpeqb	ymm8, ymm8, ymm2
+	VPAND    Y7, Y8, Y7             // <--                                  // vpand	ymm7, ymm8, ymm7
+	VPOR     Y6, Y7, Y8             // <--                                  // vpor	ymm8, ymm7, ymm6
+	VPTEST   Y8, Y8                 // <--                                  // vptest	ymm8, ymm8
+	JNE      LBB10_4                // <--                                  // jne	.LBB10_4
+	CMPQ     DX, DI                 // <--                                  // cmp	rdx, rdi
+	JE       LBB10_7                // <--                                  // je	.LBB10_7
+	ADDQ     $0x40, DX              // <--                                  // add	rdx, 64
+	CMPQ     DX, DI                 // <--                                  // cmp	rdx, rdi
+	CMOVQGE  DI, DX                 // <--                                  // cmovge	rdx, rdi
+	JMP      LBB10_3                // <--                                  // jmp	.LBB10_3
+
+LBB10_4:
+	VPMOVMSKB Y6, AX                  // <--                                  // vpmovmskb	eax, ymm6
+	VPMOVMSKB Y7, CX                  // <--                                  // vpmovmskb	ecx, ymm7
+	SHLQ      $0x20, CX               // <--                                  // shl	rcx, 32
+	ORQ       AX, CX                  // <--                                  // or	rcx, rax
+	LONG      $0xbc0f48f3; BYTE $0xc1 // TZCNT CX, AX                         // rep		bsf	rax, rcx
+	ADDQ      DX, AX                  // <--                                  // add	rax, rdx
+	LEAQ      0x1(AX*4), AX           // <--                                  // lea	rax, [4*rax + 1]
+	NOP                               // (skipped)                            // mov	rsp, rbp
+	NOP                               // (skipped)                            // pop	rbp
+	VZEROUPPER                        // <--                                  // vzeroupper
+	MOVQ      AX, ret+32(FP)          // <--
+	RET                               // <--                                  // ret
+
+LBB10_7:
+	SHLQ $0x2, AX       // <--                                  // shl	rax, 2
+	NOP                 // (skipped)                            // mov	rsp, rbp
+	NOP                 // (skipped)                            // pop	rbp
+	VZEROUPPER          // <--                                  // vzeroupper
+	MOVQ AX, ret+32(FP) // <--
+	RET                 // <--                                  // ret
+
+TEXT ·scanProbesAVX2StringInternal(SB), NOSPLIT|NOFRAME, $0-40
+	JMP ·scanProbesAVX2(SB)

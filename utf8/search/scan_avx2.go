@@ -153,3 +153,18 @@ func scanCaselessAVX2String(haystack string, probes *needleProbes) int {
 //
 //go:noescape
 func scanCaselessAVX2StringInternal(haystack string, _ int, probes *needleProbes) int
+
+//go:noescape
+func scanProbesAVX2(haystack []byte, probes *maskedProbes) int
+
+// scanProbesAVX2String is scanProbesAVX2 with string arguments.
+func scanProbesAVX2String(haystack string, probes *maskedProbes) int {
+	return scanProbesAVX2StringInternal(haystack, 0, probes)
+}
+
+// scanProbesAVX2StringInternal jumps to scanProbesAVX2.
+// The int after a string takes the place of the capacity of the []byte it
+// stands for, which gives both functions the same frame. It is not read.
+//
+//go:noescape
+func scanProbesAVX2StringInternal(haystack string, _ int, probes *maskedProbes) int

@@ -2802,54 +2802,6 @@ DATA LCPI9_0<>+0x00(SB)/8, $0x8040201008040201
 DATA LCPI9_0<>+0x08(SB)/8, $0x8040201008040201
 GLOBL LCPI9_0<>(SB), (RODATA|NOPTR), $16
 
-DATA index_fold_ascii_deltas<>+0x00(SB)/8, $0x2020202020202000
-DATA index_fold_ascii_deltas<>+0x08(SB)/8, $0x2020202020202020
-DATA index_fold_ascii_deltas<>+0x10(SB)/8, $0x2020202020202020
-DATA index_fold_ascii_deltas<>+0x18(SB)/8, $0x0000000000202020
-GLOBL index_fold_ascii_deltas<>(SB), (RODATA|NOPTR), $32
-
-DATA sz_utf8_uncased_central_c4_deltas_lut_<>+0x00(SB)/8, $0x0001000100010001
-DATA sz_utf8_uncased_central_c4_deltas_lut_<>+0x08(SB)/8, $0x0001000100010001
-DATA sz_utf8_uncased_central_c4_deltas_lut_<>+0x10(SB)/8, $0x0001000100010001
-DATA sz_utf8_uncased_central_c4_deltas_lut_<>+0x18(SB)/8, $0x0001000100010001
-DATA sz_utf8_uncased_central_c4_deltas_lut_<>+0x20(SB)/8, $0x0001000100010001
-DATA sz_utf8_uncased_central_c4_deltas_lut_<>+0x28(SB)/8, $0x0001000100010001
-DATA sz_utf8_uncased_central_c4_deltas_lut_<>+0x30(SB)/8, $0x0001000100010000
-DATA sz_utf8_uncased_central_c4_deltas_lut_<>+0x38(SB)/8, $0x0000010001000100
-GLOBL sz_utf8_uncased_central_c4_deltas_lut_<>(SB), (RODATA|NOPTR), $64
-
-DATA sz_utf8_uncased_central_c5_deltas_lut_<>+0x00(SB)/8, $0x0100010001000100
-DATA sz_utf8_uncased_central_c5_deltas_lut_<>+0x08(SB)/8, $0x0001000100010000
-DATA sz_utf8_uncased_central_c5_deltas_lut_<>+0x10(SB)/8, $0x0001000100010001
-DATA sz_utf8_uncased_central_c5_deltas_lut_<>+0x18(SB)/8, $0x0001000100010001
-DATA sz_utf8_uncased_central_c5_deltas_lut_<>+0x20(SB)/8, $0x0001000100010001
-DATA sz_utf8_uncased_central_c5_deltas_lut_<>+0x28(SB)/8, $0x0001000100010001
-DATA sz_utf8_uncased_central_c5_deltas_lut_<>+0x30(SB)/8, $0x0001000100010001
-DATA sz_utf8_uncased_central_c5_deltas_lut_<>+0x38(SB)/8, $0x0000010001000100
-GLOBL sz_utf8_uncased_central_c5_deltas_lut_<>(SB), (RODATA|NOPTR), $64
-
-DATA sz_utf8_uncased_greek_ce_deltas_lut_<>+0x00(SB)/8, $0x0026000000000000
-DATA sz_utf8_uncased_greek_ce_deltas_lut_<>+0x08(SB)/8, $0xffff000000252525
-DATA sz_utf8_uncased_greek_ce_deltas_lut_<>+0x10(SB)/8, $0x2020202020202000
-DATA sz_utf8_uncased_greek_ce_deltas_lut_<>+0x18(SB)/8, $0x2020202020202020
-DATA sz_utf8_uncased_greek_ce_deltas_lut_<>+0x20(SB)/8, $0xe0e0e0e0e0e0e0e0
-DATA sz_utf8_uncased_greek_ce_deltas_lut_<>+0x28(SB)/4, $0xe0e0e0e0
-DATA sz_utf8_uncased_greek_ce_deltas_lut_<>+0x2c(SB)/8, $0x0000000000000000
-DATA sz_utf8_uncased_greek_ce_deltas_lut_<>+0x34(SB)/8, $0x0000000000000000
-DATA sz_utf8_uncased_greek_ce_deltas_lut_<>+0x3c(SB)/4, $0x00000000
-GLOBL sz_utf8_uncased_greek_ce_deltas_lut_<>(SB), (RODATA|NOPTR), $64
-
-DATA sz_utf8_uncased_greek_ce_promotes_lut_<>+0x00(SB)/8, $0x0000000000000000
-DATA sz_utf8_uncased_greek_ce_promotes_lut_<>+0x08(SB)/8, $0x0101000100000000
-DATA sz_utf8_uncased_greek_ce_promotes_lut_<>+0x10(SB)/8, $0x0000000000000000
-DATA sz_utf8_uncased_greek_ce_promotes_lut_<>+0x18(SB)/8, $0x0000000000000000
-DATA sz_utf8_uncased_greek_ce_promotes_lut_<>+0x20(SB)/8, $0x0101010101010101
-DATA sz_utf8_uncased_greek_ce_promotes_lut_<>+0x28(SB)/4, $0x01010101
-DATA sz_utf8_uncased_greek_ce_promotes_lut_<>+0x2c(SB)/8, $0x0000000000000000
-DATA sz_utf8_uncased_greek_ce_promotes_lut_<>+0x34(SB)/8, $0x0000000000000000
-DATA sz_utf8_uncased_greek_ce_promotes_lut_<>+0x3c(SB)/4, $0x00000000
-GLOBL sz_utf8_uncased_greek_ce_promotes_lut_<>(SB), (RODATA|NOPTR), $64
-
 TEXT ·scanCaselessNeon(SB), NOSPLIT, $0-40
 	MOVD  haystack_base+0(FP), R0
 	MOVD  haystack_len+8(FP), R1
@@ -2974,3 +2926,198 @@ LBB9_7:
 
 TEXT ·scanCaselessNeonStringInternal(SB), NOSPLIT|NOFRAME, $0-40
 	JMP ·scanCaselessNeon(SB)
+
+DATA LCPI10_0<>+0x00(SB)/8, $0x8040201008040201
+DATA LCPI10_0<>+0x08(SB)/8, $0x8040201008040201
+GLOBL LCPI10_0<>(SB), (RODATA|NOPTR), $16
+
+DATA index_fold_ascii_deltas<>+0x00(SB)/8, $0x2020202020202000
+DATA index_fold_ascii_deltas<>+0x08(SB)/8, $0x2020202020202020
+DATA index_fold_ascii_deltas<>+0x10(SB)/8, $0x2020202020202020
+DATA index_fold_ascii_deltas<>+0x18(SB)/8, $0x0000000000202020
+GLOBL index_fold_ascii_deltas<>(SB), (RODATA|NOPTR), $32
+
+DATA sz_utf8_uncased_central_c4_deltas_lut_<>+0x00(SB)/8, $0x0001000100010001
+DATA sz_utf8_uncased_central_c4_deltas_lut_<>+0x08(SB)/8, $0x0001000100010001
+DATA sz_utf8_uncased_central_c4_deltas_lut_<>+0x10(SB)/8, $0x0001000100010001
+DATA sz_utf8_uncased_central_c4_deltas_lut_<>+0x18(SB)/8, $0x0001000100010001
+DATA sz_utf8_uncased_central_c4_deltas_lut_<>+0x20(SB)/8, $0x0001000100010001
+DATA sz_utf8_uncased_central_c4_deltas_lut_<>+0x28(SB)/8, $0x0001000100010001
+DATA sz_utf8_uncased_central_c4_deltas_lut_<>+0x30(SB)/8, $0x0001000100010000
+DATA sz_utf8_uncased_central_c4_deltas_lut_<>+0x38(SB)/8, $0x0000010001000100
+GLOBL sz_utf8_uncased_central_c4_deltas_lut_<>(SB), (RODATA|NOPTR), $64
+
+DATA sz_utf8_uncased_central_c5_deltas_lut_<>+0x00(SB)/8, $0x0100010001000100
+DATA sz_utf8_uncased_central_c5_deltas_lut_<>+0x08(SB)/8, $0x0001000100010000
+DATA sz_utf8_uncased_central_c5_deltas_lut_<>+0x10(SB)/8, $0x0001000100010001
+DATA sz_utf8_uncased_central_c5_deltas_lut_<>+0x18(SB)/8, $0x0001000100010001
+DATA sz_utf8_uncased_central_c5_deltas_lut_<>+0x20(SB)/8, $0x0001000100010001
+DATA sz_utf8_uncased_central_c5_deltas_lut_<>+0x28(SB)/8, $0x0001000100010001
+DATA sz_utf8_uncased_central_c5_deltas_lut_<>+0x30(SB)/8, $0x0001000100010001
+DATA sz_utf8_uncased_central_c5_deltas_lut_<>+0x38(SB)/8, $0x0000010001000100
+GLOBL sz_utf8_uncased_central_c5_deltas_lut_<>(SB), (RODATA|NOPTR), $64
+
+DATA sz_utf8_uncased_greek_ce_deltas_lut_<>+0x00(SB)/8, $0x0026000000000000
+DATA sz_utf8_uncased_greek_ce_deltas_lut_<>+0x08(SB)/8, $0xffff000000252525
+DATA sz_utf8_uncased_greek_ce_deltas_lut_<>+0x10(SB)/8, $0x2020202020202000
+DATA sz_utf8_uncased_greek_ce_deltas_lut_<>+0x18(SB)/8, $0x2020202020202020
+DATA sz_utf8_uncased_greek_ce_deltas_lut_<>+0x20(SB)/8, $0xe0e0e0e0e0e0e0e0
+DATA sz_utf8_uncased_greek_ce_deltas_lut_<>+0x28(SB)/4, $0xe0e0e0e0
+DATA sz_utf8_uncased_greek_ce_deltas_lut_<>+0x2c(SB)/8, $0x0000000000000000
+DATA sz_utf8_uncased_greek_ce_deltas_lut_<>+0x34(SB)/8, $0x0000000000000000
+DATA sz_utf8_uncased_greek_ce_deltas_lut_<>+0x3c(SB)/4, $0x00000000
+GLOBL sz_utf8_uncased_greek_ce_deltas_lut_<>(SB), (RODATA|NOPTR), $64
+
+DATA sz_utf8_uncased_greek_ce_promotes_lut_<>+0x00(SB)/8, $0x0000000000000000
+DATA sz_utf8_uncased_greek_ce_promotes_lut_<>+0x08(SB)/8, $0x0101000100000000
+DATA sz_utf8_uncased_greek_ce_promotes_lut_<>+0x10(SB)/8, $0x0000000000000000
+DATA sz_utf8_uncased_greek_ce_promotes_lut_<>+0x18(SB)/8, $0x0000000000000000
+DATA sz_utf8_uncased_greek_ce_promotes_lut_<>+0x20(SB)/8, $0x0101010101010101
+DATA sz_utf8_uncased_greek_ce_promotes_lut_<>+0x28(SB)/4, $0x01010101
+DATA sz_utf8_uncased_greek_ce_promotes_lut_<>+0x2c(SB)/8, $0x0000000000000000
+DATA sz_utf8_uncased_greek_ce_promotes_lut_<>+0x34(SB)/8, $0x0000000000000000
+DATA sz_utf8_uncased_greek_ce_promotes_lut_<>+0x3c(SB)/4, $0x00000000
+GLOBL sz_utf8_uncased_greek_ce_promotes_lut_<>(SB), (RODATA|NOPTR), $64
+
+TEXT ·scanProbesNeon(SB), NOSPLIT, $0-40
+	MOVD  haystack_base+0(FP), R0
+	MOVD  haystack_len+8(FP), R1
+	MOVD  probes+24(FP), R2
+	MOVBU 9(R2), R8               // <--                                  // ldrb	w8, [x2, #9]
+	SUB   R8, R1, R9              // <--                                  // sub	x9, x1, x8
+	SUBS  $64, R9, R10            // <--                                  // subs	x10, x9, #64
+	BGE   LBB10_2                 // <--                                  // b.ge	.LBB10_2
+	MOVD  ZR, R0                  // <--                                  // mov	x0, xzr
+	MOVD  R0, ret+32(FP)          // <--
+	RET                           // <--                                  // ret
+
+LBB10_2:
+	ADD   $3, R2, R11     // <--                                  // add	x11, x2, #3
+	ADD   $4, R2, R12     // <--                                  // add	x12, x2, #4
+	MOVBU 1(R2), R13      // <--                                  // ldrb	w13, [x2, #1]
+	VLD1R (R11), [V0.B16] // <--                                  // ld1r	{ v0.16b }, [x11]
+	ADD   $5, R2, R11     // <--                                  // add	x11, x2, #5
+	VLD1R (R12), [V1.B16] // <--                                  // ld1r	{ v1.16b }, [x12]
+	VLD1R (R11), [V2.B16] // <--                                  // ld1r	{ v2.16b }, [x11]
+	ADD   $7, R2, R11     // <--                                  // add	x11, x2, #7
+	ADD   $6, R2, R12     // <--                                  // add	x12, x2, #6
+	VLD1R (R11), [V4.B16] // <--                                  // ld1r	{ v4.16b }, [x11]
+	ADD   $8, R2, R11     // <--                                  // add	x11, x2, #8
+	VLD1R (R12), [V3.B16] // <--                                  // ld1r	{ v3.16b }, [x12]
+	MOVBU (R2), R12       // <--                                  // ldrb	w12, [x2]
+	VLD1R (R11), [V5.B16] // <--                                  // ld1r	{ v5.16b }, [x11]
+	MOVBU 2(R2), R14      // <--                                  // ldrb	w14, [x2, #2]
+	MOVD  ZR, R8          // <--                                  // mov	x8, xzr
+	ADD   R12, R0, R11    // <--                                  // add	x11, x0, x12
+	ADD   R13, R0, R12    // <--                                  // add	x12, x0, x13
+	ADD   R14, R0, R13    // <--                                  // add	x13, x0, x14
+
+LBB10_3:
+	ADD    R8, R11, R14              // <--                                  // add	x14, x11, x8
+	ADD    R8, R12, R15              // <--                                  // add	x15, x12, x8
+	ADD    R8, R13, R16              // <--                                  // add	x16, x13, x8
+	FLDPQ  (R14), (F6, F7)           // <--                                  // ldp	q6, q7, [x14]
+	FLDPQ  (R15), (F16, F17)         // <--                                  // ldp	q16, q17, [x15]
+	FLDPQ  32(R14), (F20, F21)       // <--                                  // ldp	q20, q21, [x14, #32]
+	FLDPQ  32(R15), (F22, F23)       // <--                                  // ldp	q22, q23, [x15, #32]
+	VAND   V3.B16, V6.B16, V6.B16    // <--                                  // and	v6.16b, v6.16b, v3.16b
+	FLDPQ  (R16), (F18, F19)         // <--                                  // ldp	q18, q19, [x16]
+	VAND   V4.B16, V16.B16, V16.B16  // <--                                  // and	v16.16b, v16.16b, v4.16b
+	VAND   V3.B16, V7.B16, V7.B16    // <--                                  // and	v7.16b, v7.16b, v3.16b
+	VAND   V4.B16, V17.B16, V17.B16  // <--                                  // and	v17.16b, v17.16b, v4.16b
+	VAND   V3.B16, V20.B16, V20.B16  // <--                                  // and	v20.16b, v20.16b, v3.16b
+	VAND   V4.B16, V22.B16, V22.B16  // <--                                  // and	v22.16b, v22.16b, v4.16b
+	VAND   V3.B16, V21.B16, V21.B16  // <--                                  // and	v21.16b, v21.16b, v3.16b
+	VAND   V4.B16, V23.B16, V23.B16  // <--                                  // and	v23.16b, v23.16b, v4.16b
+	FLDPQ  32(R16), (F24, F25)       // <--                                  // ldp	q24, q25, [x16, #32]
+	VCMEQ  V0.B16, V6.B16, V6.B16    // <--                                  // cmeq	v6.16b, v6.16b, v0.16b
+	VCMEQ  V1.B16, V16.B16, V16.B16  // <--                                  // cmeq	v16.16b, v16.16b, v1.16b
+	VAND   V5.B16, V18.B16, V18.B16  // <--                                  // and	v18.16b, v18.16b, v5.16b
+	VCMEQ  V0.B16, V7.B16, V7.B16    // <--                                  // cmeq	v7.16b, v7.16b, v0.16b
+	VCMEQ  V1.B16, V17.B16, V17.B16  // <--                                  // cmeq	v17.16b, v17.16b, v1.16b
+	VCMEQ  V0.B16, V20.B16, V20.B16  // <--                                  // cmeq	v20.16b, v20.16b, v0.16b
+	VCMEQ  V1.B16, V22.B16, V22.B16  // <--                                  // cmeq	v22.16b, v22.16b, v1.16b
+	VCMEQ  V0.B16, V21.B16, V21.B16  // <--                                  // cmeq	v21.16b, v21.16b, v0.16b
+	VCMEQ  V1.B16, V23.B16, V23.B16  // <--                                  // cmeq	v23.16b, v23.16b, v1.16b
+	VAND   V5.B16, V19.B16, V19.B16  // <--                                  // and	v19.16b, v19.16b, v5.16b
+	VAND   V5.B16, V24.B16, V24.B16  // <--                                  // and	v24.16b, v24.16b, v5.16b
+	VAND   V5.B16, V25.B16, V25.B16  // <--                                  // and	v25.16b, v25.16b, v5.16b
+	VAND   V6.B16, V16.B16, V6.B16   // <--                                  // and	v6.16b, v16.16b, v6.16b
+	VAND   V7.B16, V17.B16, V7.B16   // <--                                  // and	v7.16b, v17.16b, v7.16b
+	VAND   V20.B16, V22.B16, V20.B16 // <--                                  // and	v20.16b, v22.16b, v20.16b
+	VCMEQ  V2.B16, V18.B16, V16.B16  // <--                                  // cmeq	v16.16b, v18.16b, v2.16b
+	VAND   V21.B16, V23.B16, V21.B16 // <--                                  // and	v21.16b, v23.16b, v21.16b
+	VCMEQ  V2.B16, V19.B16, V17.B16  // <--                                  // cmeq	v17.16b, v19.16b, v2.16b
+	VCMEQ  V2.B16, V24.B16, V18.B16  // <--                                  // cmeq	v18.16b, v24.16b, v2.16b
+	VCMEQ  V2.B16, V25.B16, V19.B16  // <--                                  // cmeq	v19.16b, v25.16b, v2.16b
+	VAND   V16.B16, V6.B16, V16.B16  // <--                                  // and	v16.16b, v6.16b, v16.16b
+	VAND   V17.B16, V7.B16, V17.B16  // <--                                  // and	v17.16b, v7.16b, v17.16b
+	VAND   V18.B16, V20.B16, V6.B16  // <--                                  // and	v6.16b, v20.16b, v18.16b
+	VAND   V19.B16, V21.B16, V7.B16  // <--                                  // and	v7.16b, v21.16b, v19.16b
+	VORR   V16.B16, V17.B16, V18.B16 // <--                                  // orr	v18.16b, v17.16b, v16.16b
+	VORR   V7.B16, V6.B16, V19.B16   // <--                                  // orr	v19.16b, v6.16b, v7.16b
+	VORR   V19.B16, V18.B16, V18.B16 // <--                                  // orr	v18.16b, v18.16b, v19.16b
+	VUMAXV V18.S4, V18               // <--                                  // umaxv	s18, v18.4s
+	FMOVS  F18, R14                  // <--                                  // fmov	w14, s18
+	CBNZW  R14, LBB10_6              // <--                                  // cbnz	w14, .LBB10_6
+	CMP    R10, R8                   // <--                                  // cmp	x8, x10
+	BEQ    LBB10_7                   // <--                                  // b.eq	.LBB10_7
+	ADD    $64, R8, R8               // <--                                  // add	x8, x8, #64
+	CMP    R10, R8                   // <--                                  // cmp	x8, x10
+	CSEL   LT, R8, R10, R8           // <--                                  // csel	x8, x8, x10, lt
+	JMP    LBB10_3                   // <--                                  // b	.LBB10_3
+
+LBB10_6:
+	NOP                               // (skipped)                            // stp	x29, x30, [sp, #-16]!
+	MOVD   $LCPI10_0<>(SB), R9        // <--                                  // adrp	x9, .LCPI10_0
+	NOP                               // (skipped)                            // mov	x29, sp
+	FMOVQ  (R9), F0                   // <--                                  // ldr	q0, [x9, :lo12:.LCPI10_0]
+	VAND   V0.B16, V16.B16, V1.B16    // <--                                  // and	v1.16b, v16.16b, v0.16b
+	VAND   V0.B16, V17.B16, V2.B16    // <--                                  // and	v2.16b, v17.16b, v0.16b
+	VAND   V0.B16, V6.B16, V3.B16     // <--                                  // and	v3.16b, v6.16b, v0.16b
+	VAND   V0.B16, V7.B16, V0.B16     // <--                                  // and	v0.16b, v7.16b, v0.16b
+	VEXT   $8, V1.B16, V1.B16, V4.B16 // <--                                  // ext	v4.16b, v1.16b, v1.16b, #8
+	VADDV  V1.B8, V1                  // <--                                  // addv	b1, v1.8b
+	VEXT   $8, V2.B16, V2.B16, V5.B16 // <--                                  // ext	v5.16b, v2.16b, v2.16b, #8
+	VEXT   $8, V3.B16, V3.B16, V6.B16 // <--                                  // ext	v6.16b, v3.16b, v3.16b, #8
+	VEXT   $8, V0.B16, V0.B16, V7.B16 // <--                                  // ext	v7.16b, v0.16b, v0.16b, #8
+	VADDV  V2.B8, V2                  // <--                                  // addv	b2, v2.8b
+	VADDV  V0.B8, V0                  // <--                                  // addv	b0, v0.8b
+	VADDV  V3.B8, V3                  // <--                                  // addv	b3, v3.8b
+	FMOVS  F1, R9                     // <--                                  // fmov	w9, s1
+	VADDV  V4.B8, V1                  // <--                                  // addv	b1, v4.8b
+	VADDV  V5.B8, V4                  // <--                                  // addv	b4, v5.8b
+	FMOVS  F2, R10                    // <--                                  // fmov	w10, s2
+	VADDV  V6.B8, V2                  // <--                                  // addv	b2, v6.8b
+	VADDV  V7.B8, V5                  // <--                                  // addv	b5, v7.8b
+	FMOVS  F0, R12                    // <--                                  // fmov	w12, s0
+	FMOVS  F3, R11                    // <--                                  // fmov	w11, s3
+	FMOVS  F1, R13                    // <--                                  // fmov	w13, s1
+	FMOVS  F4, R14                    // <--                                  // fmov	w14, s4
+	UBFIZW $16, R10, $8, R10          // <--                                  // ubfiz	w10, w10, #16, #8
+	FMOVS  F2, R15                    // <--                                  // fmov	w15, s2
+	UBFIZW $16, R12, $8, R12          // <--                                  // ubfiz	w12, w12, #16, #8
+	BFIW   $8, R13, $8, R9            // <--                                  // bfi	w9, w13, #8, #8
+	FMOVS  F5, R13                    // <--                                  // fmov	w13, s5
+	ORRW   R14<<24, R10, R10          // <--                                  // orr	w10, w10, w14, lsl #24
+	BFIW   $8, R15, $8, R11           // <--                                  // bfi	w11, w15, #8, #8
+	ORRW   R9, R10, R9                // <--                                  // orr	w9, w10, w9
+	ORRW   R13<<24, R12, R12          // <--                                  // orr	w12, w12, w13, lsl #24
+	ORRW   R11, R12, R10              // <--                                  // orr	w10, w12, w11
+	ORR    R10<<32, R9, R9            // <--                                  // orr	x9, x9, x10, lsl #32
+	RBIT   R9, R9                     // <--                                  // rbit	x9, x9
+	CLZ    R9, R9                     // <--                                  // clz	x9, x9
+	ADD    R8, R9, R8                 // <--                                  // add	x8, x9, x8
+	MOVW   $1, R9                     // <--                                  // mov	w9, #1
+	ORR    R8<<2, R9, R0              // <--                                  // orr	x0, x9, x8, lsl #2
+	NOP                               // (skipped)                            // ldp	x29, x30, [sp], #16
+	MOVD   R0, ret+32(FP)             // <--
+	RET                               // <--                                  // ret
+
+LBB10_7:
+	LSL  $2, R9, R0     // <--                                  // lsl	x0, x9, #2
+	MOVD R0, ret+32(FP) // <--
+	RET                 // <--                                  // ret
+
+TEXT ·scanProbesNeonStringInternal(SB), NOSPLIT|NOFRAME, $0-40
+	JMP ·scanProbesNeon(SB)
