@@ -78,17 +78,18 @@ func simpleFoldDecode(value string) (folded uint32, size int) {
 }
 
 // hasPrefixFoldSimple reports whether the haystack starts with the needle,
-// and how many of its bytes the match takes.
+// and how many of its bytes the match takes. Without a match the bytes are
+// the ones that were compared.
 func hasPrefixFoldSimple(haystack, needle string) (int, bool) {
 	length := len(haystack)
 	for len(needle) != 0 {
 		if len(haystack) == 0 {
-			return 0, false
+			return length, false
 		}
 		haystackRune, haystackSize := simpleFoldDecode(haystack)
 		needleRune, needleSize := simpleFoldDecode(needle)
 		if haystackRune != needleRune {
-			return 0, false
+			return length - len(haystack), false
 		}
 		haystack = haystack[haystackSize:]
 		needle = needle[needleSize:]
@@ -112,18 +113,9 @@ func simpleFoldIsASCII(value string) bool {
 	return true
 }
 
-func simpleFoldASCIIEqual(left, right string) bool {
-	if len(left) != len(right) {
-		return false
-	}
-	for i := range len(left) {
-		if simpleFoldASCIIByte(left[i]) != simpleFoldASCIIByte(right[i]) {
-			return false
-		}
-	}
-	return true
-}
-
+// simpleFoldASCIIIndex is the search for a needle of ASCII characters in a
+// haystack of them: for its first and its last character, and for the rest
+// of it where the haystack has those.
 func simpleFoldASCIIIndex(haystack, needle string) int {
 	if len(needle) > len(haystack) {
 		return -1
@@ -131,11 +123,22 @@ func simpleFoldASCIIIndex(haystack, needle string) int {
 	last := len(needle) - 1
 	firstByte := simpleFoldASCIIByte(needle[0])
 	lastByte := simpleFoldASCIIByte(needle[last])
+	var spent spending
 	for offset := 0; offset <= len(haystack)-len(needle); offset++ {
-		if simpleFoldASCIIByte(haystack[offset]) == firstByte &&
-			simpleFoldASCIIByte(haystack[offset+last]) == lastByte &&
-			simpleFoldASCIIEqual(haystack[offset:offset+len(needle)], needle) {
+		if simpleFoldASCIIByte(haystack[offset]) != firstByte || simpleFoldASCIIByte(haystack[offset+last]) != lastByte {
+			continue
+		}
+		same := 0
+		for same < len(needle) && simpleFoldASCIIByte(haystack[offset+same]) == simpleFoldASCIIByte(needle[same]) {
+			same++
+		}
+		if same == len(needle) {
 			return offset
+		}
+		// The haystack has most of the needle over and over
+		if spent.add(offset, same, needle) {
+			start, _ := indexRabinKarp(simpleFold(), haystack, needle, offset+1)
+			return start
 		}
 	}
 	return -1
@@ -160,11 +163,17 @@ func fallbackSimple(haystack, needle string) (start, end int) {
 	}
 
 	firstRune, _ := simpleFoldDecode(needle)
+	var spent spending
 	for offset := 0; offset < len(haystack); {
 		r, size := simpleFoldDecode(haystack[offset:])
 		if r == firstRune {
-			if length, ok := hasPrefixFoldSimple(haystack[offset:], needle); ok {
+			length, ok := hasPrefixFoldSimple(haystack[offset:], needle)
+			if ok {
 				return offset, offset + length
+			}
+			// The haystack has most of the needle over and over
+			if spent.add(offset, length, needle) {
+				return indexRabinKarp(simpleFold(), haystack, needle, offset+size)
 			}
 		}
 		offset += size

@@ -175,3 +175,37 @@ func equalFold(fold *foldPages, a, b string) bool {
 		right >>= runeBits
 	}
 }
+
+// matchForward reports whether the folded text starts with the folded
+// needle, and how many bytes of the text the match takes: the whole of a
+// character that it has runes of. ahead are folded runes the text has in
+// front of it, of a character that was folded already. Without a match the
+// bytes are the ones that were compared.
+func matchForward(fold *foldPages, needle, text string, ahead foldedRunes) (int, bool) {
+	var want foldedRunes
+	var size int
+	length := len(text)
+
+	for {
+		if want == 0 {
+			if len(needle) == 0 {
+				return length - len(text), true
+			}
+			want, size = fold.first(needle)
+			needle = needle[size:]
+		}
+		if ahead == 0 {
+			if len(text) == 0 {
+				return length, false
+			}
+			ahead, size = fold.first(text)
+			text = text[size:]
+		}
+
+		if want.first() != ahead.first() {
+			return length - len(text), false
+		}
+		want >>= runeBits
+		ahead >>= runeBits
+	}
+}

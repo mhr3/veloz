@@ -261,7 +261,8 @@ func (p *Pattern) indexFolded(haystack string, position int) (start, end int) {
 	if p.kind == kindSerial {
 		return indexSerial(haystack, p.needle, p.simple)
 	}
-	start, end, _ = p.scan(haystack, position, len(haystack))
+	spent := spending{at: position}
+	start, end, _ = p.scan(haystack, position, len(haystack), &spent)
 	return start, end
 }
 
@@ -287,15 +288,42 @@ const (
 	probeStretch           = 4096
 )
 
+// indexHashed is the search by the hash of the needle, for the matches that
+// start at a place of the haystack or behind it: from the character the
+// place is in.
+func (p *Pattern) indexHashed(haystack string, from int) (start, end int) {
+	return indexRabinKarp(p.fold, haystack, p.needle, charStart(haystack, from))
+}
+
+// charStart returns where the character starts that a byte of a text is in:
+// the byte itself, if it starts one or is in none.
+func charStart(text string, at int) int {
+	if at == len(text) || stdutf8.RuneStart(text[at]) {
+		return at
+	}
+	// A character has three bytes behind its first one at most
+	for start := at - 1; start >= 0 && start >= at-3; start-- {
+		if stdutf8.RuneStart(text[start]) {
+			if _, size := stdutf8.DecodeRuneInString(text[start:]); start+size > at {
+				return start
+			}
+			break
+		}
+	}
+	return at
+}
+
 // indexProbes is the search with the probe kernel. The kernel finds the
 // places where the haystack has three bytes of a run of the needle, in the
 // bits no fold changes, and the needle is compared at them here. A stretch
 // of the haystack that has those all over it without the needle is left to
-// the search that folds.
+// the search that folds, and one that has most of the needle all over it to
+// the search by its hash.
 func (p *Pattern) indexProbes(haystack string) (start, end int) {
 	// Where the kernel goes on, and the candidates that were no match since
 	// it came back
 	position, since, failures := 0, 0, 0
+	var spent spending
 	for {
 		result := scanProbes(haystack[position:], &p.masked)
 		at := position + result>>2
@@ -303,14 +331,26 @@ func (p *Pattern) indexProbes(haystack string) (start, end int) {
 			return p.probesEnd(haystack, at)
 		}
 
-		if start, end, ok := p.verifyRun(haystack, at); ok {
+		start, end, compared, ok := p.verifyRun(haystack, at)
+		if ok {
 			return start, end
 		}
 		position = at + 1
-		if failures++; failures <= probeFailures+(at-since)>>p.failureShift {
+		behind := spent.add(at, compared, p.needle)
+		if failures++; !behind && failures <= probeFailures+(at-since)>>p.failureShift {
 			continue
 		}
 
+		// The start of a match, and its window, are no more bytes from its
+		// run than twelve for each byte the needle has between them: a
+		// character has four bytes at most, and folds to three runes. So the
+		// matches with their run from here on start and have their window
+		// from there on, and the ones with their window behind the stretch
+		// have their run from there on.
+		from := max(0, position-12*len(p.runHead))
+		if behind {
+			return p.indexHashed(haystack, from)
+		}
 		// The pattern of indexOnce has no window yet
 		if p.kind == 0 {
 			p.compileWindow()
@@ -318,13 +358,11 @@ func (p *Pattern) indexProbes(haystack string) (start, end int) {
 		if p.kind != kindKernel {
 			return indexSerial(haystack, p.needle, p.simple)
 		}
-		// The window of a match is no more bytes from its run than twelve for
-		// each byte the needle has between them: a character has four bytes
-		// at most, and folds to three runes. So the matches with their run
-		// from here on have their window from there on, and the ones with
-		// their window behind the stretch have their run from there on.
-		from := max(0, position-12*len(p.runHead))
-		start, end, next := p.scan(haystack, from, position+probeStretch)
+		// The probe kernel comes back as far in front of the end of the
+		// stretch as the window can be from the run, so the stretch is twice
+		// that at the least: the search gets further by half of it
+		stretch := max(probeStretch, 24*int(p.window.start))
+		start, end, next := p.scan(haystack, from, position+stretch, &spent)
 		if start >= 0 || next == len(haystack) {
 			return start, end
 		}
@@ -353,7 +391,7 @@ func (p *Pattern) probesEnd(haystack string, at int) (start, end int) {
 		if result&3 == resultEnd || found > last {
 			break
 		}
-		if start, end, ok := p.verifyRun(haystack, at+found); ok {
+		if start, end, _, ok := p.verifyRun(haystack, at+found); ok {
 			return start, end
 		}
 		position = found + 1
@@ -363,14 +401,15 @@ func (p *Pattern) probesEnd(haystack string, at int) (start, end int) {
 
 // verifyRun checks a candidate of the probe kernel: a place where a match
 // would have the run the probes are of. It returns where the match starts
-// and where it ends.
-func (p *Pattern) verifyRun(haystack string, at int) (start, end int, ok bool) {
+// and where it ends, or how many bytes it compared to find that there is
+// none.
+func (p *Pattern) verifyRun(haystack string, at int) (start, end, compared int, ok bool) {
 	length, ok := matchForward(p.fold, p.fromRun, haystack[at:], 0)
 	if !ok {
-		return 0, 0, false
+		return 0, 0, length, false
 	}
 	before, ok := matchBackward(p.fold, p.runHead, haystack[:at], 0)
-	return at - before, at + length, ok
+	return at - before, at + length, length + before, ok
 }
 
 // indexCaseless is the search for a needle without a case, which is in the
@@ -467,38 +506,46 @@ func asciiAlarms(window []byte, simple bool) uint32 {
 // kernel stops at: for the matches that have their window from a position on
 // and in front of another. next is how far it got without a match, which is
 // the end of the haystack if that is where it was to stop, and can be short
-// of where it was to stop if it is not.
-func (c *compiled) scan(haystack string, position, to int) (start, end, next int) {
+// of where it was to stop if it is not. A haystack that has most of the
+// needle all over it is left to the search by its hash, to its end: spent is
+// what the search has compared so far, here and in front of here.
+func (p *Pattern) scan(haystack string, position, to int, spent *spending) (start, end, next int) {
 	// The kernel has the chunks that the last of the places is in
 	bound := min(len(haystack), to+3*scanChunk)
 	for position < to {
-		result := scanKernel(c.window.script, haystack[position:bound], &c.window)
+		result := scanKernel(p.window.script, haystack[position:bound], &p.window)
 		at := position + result>>2
 
+		var compared int
+		var ok bool
 		switch {
 		case result&3 == resultEnd:
 			if bound < len(haystack) {
 				return -1, -1, at
 			}
-			start, end = c.scanEnd(haystack, at)
+			start, end = p.scanEnd(haystack, at)
 			return start, end, len(haystack)
 
 		case at >= to:
 			return -1, -1, to
 
 		case result&3 == resultCandidate:
-			if start, end, ok := c.verifyWindow(haystack, at); ok {
-				return start, end, at
-			}
+			start, end, compared, ok = p.verifyWindow(haystack, at)
 			position = at + 1
 
 		default:
 			// The kernel looked at none of the places in the chunk
-			zoneEnd := at + scanChunk
-			if start, end, ok := c.searchZone(haystack, at, zoneEnd); ok {
-				return start, end, at
-			}
-			position = zoneEnd
+			position = at + scanChunk
+			start, end, compared, ok = p.searchZone(haystack, at, position)
+		}
+		if ok {
+			return start, end, at
+		}
+		if spent.add(at, compared, p.needle) {
+			// A match starts no more bytes from its window than twelve for
+			// each byte the needle has in front of it
+			start, end = p.indexHashed(haystack, max(0, position-12*len(p.head)))
+			return start, end, len(haystack)
 		}
 	}
 	return -1, -1, to
@@ -526,7 +573,7 @@ func (c *compiled) scanEnd(haystack string, at int) (start, end int) {
 			}
 
 			if result&3 == resultCandidate {
-				if start, end, ok := c.verifyWindow(haystack, at+found); ok {
+				if start, end, _, ok := c.verifyWindow(haystack, at+found); ok {
 					return start, end
 				}
 				position = found + 1
@@ -534,7 +581,7 @@ func (c *compiled) scanEnd(haystack string, at int) (start, end int) {
 			}
 
 			zoneEnd := min(found+scanChunk, len(rest))
-			if start, end, ok := c.searchZone(haystack, at+found, at+zoneEnd); ok {
+			if start, end, _, ok := c.searchZone(haystack, at+found, at+zoneEnd); ok {
 				return start, end
 			}
 			position = zoneEnd
@@ -546,7 +593,7 @@ func (c *compiled) scanEnd(haystack string, at int) (start, end int) {
 	// The places the window does not fit at. A match can start there where
 	// the haystack has a character that folds to more bytes than it has.
 	if c.alarm {
-		if start, end, ok := c.searchZone(haystack, done, len(haystack)); ok {
+		if start, end, _, ok := c.searchZone(haystack, done, len(haystack)); ok {
 			return start, end
 		}
 	}
@@ -555,31 +602,38 @@ func (c *compiled) scanEnd(haystack string, at int) (start, end int) {
 
 // verifyWindow checks a candidate: a place where the haystack has the window
 // of the needle, as the kernel folds it. It returns where the match starts
-// and where it ends.
-func (c *compiled) verifyWindow(haystack string, at int) (start, end int, ok bool) {
+// and where it ends, or how many bytes it compared to find that there is
+// none.
+func (c *compiled) verifyWindow(haystack string, at int) (start, end, compared int, ok bool) {
 	// A match has the window in as many bytes as the window has, so what is
 	// behind the window is known without the window: most candidates that
 	// are no match are found out here
-	if _, ok := matchForward(c.fold, c.tail, haystack[at+c.windowLength:], 0); !ok {
-		return 0, 0, false
+	behind, ok := matchForward(c.fold, c.tail, haystack[at+c.windowLength:], 0)
+	if !ok {
+		return 0, 0, behind, false
 	}
 	before, ok := matchBackward(c.fold, c.head, haystack[:at], 0)
 	if !ok {
-		return 0, 0, false
+		return 0, 0, behind + before, false
 	}
 	length, ok := matchForward(c.fold, c.fromWindow, haystack[at:], 0)
-	return at - before, at + length, ok
+	return at - before, at + length, behind + before + length, ok
 }
 
 // searchZone looks for a match that has the start of the window in a
 // character that starts in haystack[from:to], one character at a time. It
 // finds what the kernel cannot: a match in which a character folds to more
-// runes than one, or to another number of bytes.
-func (c *compiled) searchZone(haystack string, from, to int) (start, end int, ok bool) {
-	for at := from; at < to; {
-		if lead := haystack[at]; lead < stdutf8.RuneSelf && foldByte(lead) != c.pivot {
+// runes than one, or to another number of bytes. Without a match it returns
+// how many bytes it compared at the places one could start at.
+func (c *compiled) searchZone(haystack string, from, to int) (start, end, compared int, ok bool) {
+	for at := from; ; {
+		// The ASCII characters the window does not start with, in a loop of
+		// their own: it is most of the zone, and has nothing to keep count of
+		for at < to && haystack[at] < stdutf8.RuneSelf && foldByte(haystack[at]) != c.pivot {
 			at++
-			continue
+		}
+		if at >= to {
+			return 0, 0, compared, false
 		}
 
 		folded, size := c.fold.first(haystack[at:])
@@ -590,49 +644,19 @@ func (c *compiled) searchZone(haystack string, from, to int) (start, end int, ok
 			if rest.first() == c.pivot {
 				// The window starts with this rune of the character. The
 				// runes in front of it belong to the head of the needle.
-				if consumed, ok := matchBackward(c.fold, c.head, haystack[:at], before); ok {
-					if length, ok := matchForward(c.fold, c.fromWindow, haystack[at+size:], rest); ok {
-						return at - consumed, at + size + length, true
+				consumed, ok := matchBackward(c.fold, c.head, haystack[:at], before)
+				compared += consumed
+				if ok {
+					length, ok := matchForward(c.fold, c.fromWindow, haystack[at+size:], rest)
+					if ok {
+						return at - consumed, at + size + length, 0, true
 					}
+					compared += length
 				}
 			}
 			before = before<<runeBits | rest.first()
 		}
 		at += size
-	}
-	return 0, 0, false
-}
-
-// matchForward reports whether the folded text starts with the folded
-// needle, and how many bytes of the text the match takes: the whole of a
-// character that it has runes of. ahead are folded runes the text has in
-// front of it, of a character that was folded already.
-func matchForward(fold *foldPages, needle, text string, ahead foldedRunes) (int, bool) {
-	var want foldedRunes
-	var size int
-	length := len(text)
-
-	for {
-		if want == 0 {
-			if len(needle) == 0 {
-				return length - len(text), true
-			}
-			want, size = fold.first(needle)
-			needle = needle[size:]
-		}
-		if ahead == 0 {
-			if len(text) == 0 {
-				return 0, false
-			}
-			ahead, size = fold.first(text)
-			text = text[size:]
-		}
-
-		if want.first() != ahead.first() {
-			return 0, false
-		}
-		want >>= runeBits
-		ahead >>= runeBits
 	}
 }
 
@@ -640,6 +664,7 @@ func matchForward(fold *foldPages, needle, text string, ahead foldedRunes) (int,
 // folded needle, and how many bytes of the text the match takes: the whole of
 // a character that it has runes of. before are folded runes the text has
 // behind it, the last one first, of a character that was folded already.
+// Without a match the bytes are the ones that were compared.
 func matchBackward(fold *foldPages, needle, text string, before foldedRunes) (int, bool) {
 	var want foldedRunes
 	var size int
@@ -655,14 +680,14 @@ func matchBackward(fold *foldPages, needle, text string, before foldedRunes) (in
 		}
 		if before == 0 {
 			if end == 0 {
-				return 0, false
+				return len(text), false
 			}
 			before, size = fold.last(text[:end])
 			end -= size
 		}
 
 		if want.first() != before.first() {
-			return 0, false
+			return len(text) - end, false
 		}
 		want >>= runeBits
 		before >>= runeBits
