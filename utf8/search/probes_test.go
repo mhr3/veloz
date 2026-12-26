@@ -10,22 +10,31 @@ import (
 	stdutf8 "unicode/utf8"
 )
 
-// spellings are the characters that fold to a run of runes, by the run: one
-// rune, with the rune itself among them, or what a character folds to that
-// folds to more runes than one.
-func spellings() map[string][]rune {
+// spellings are the characters that fold to a run of runes under a folding,
+// by the run: one rune, with the rune itself among them, or what a character
+// folds to that folds to more runes than one.
+func spellings(simple bool) map[string][]rune {
 	classes := make(map[string][]rune)
-	for source, mapping := range unicodeFullFold {
-		var folded []rune
-		for _, r := range mapping.runes[:mapping.count] {
-			folded = append(folded, rune(r))
-		}
+	add := func(source rune, folded []rune) {
 		classes[string(folded)] = append(classes[string(folded)], source)
 		for _, r := range folded {
 			if !slices.Contains(classes[string(r)], r) {
 				classes[string(r)] = append(classes[string(r)], r)
 			}
 		}
+	}
+	if simple {
+		for _, mapping := range unicodeSimpleFold {
+			add(rune(mapping.source), []rune{rune(mapping.target)})
+		}
+		return classes
+	}
+	for source, mapping := range unicodeFullFold {
+		var folded []rune
+		for _, r := range mapping.runes[:mapping.count] {
+			folded = append(folded, rune(r))
+		}
+		add(source, folded)
 	}
 	return classes
 }
@@ -54,9 +63,21 @@ func spell(rnd *rand.Rand, classes map[string][]rune, folded []rune) string {
 // and so are the ones that fold to a rune of another number of bytes. Around
 // the text there is the start of the needle again and again, which makes
 // the search leave the probe kernel, or nothing of it.
+//
+// The texts are spelled under each of the foldings, as the characters that
+// are equal are not the same under them, and searched under both.
 func TestIndexProbesSpellings(t *testing.T) {
+	t.Run("full", func(t *testing.T) { checkProbesSpellings(t, false) })
+	t.Run("simple", func(t *testing.T) { checkProbesSpellings(t, true) })
+}
+
+func checkProbesSpellings(t *testing.T, simple bool) {
 	rnd := rand.New(rand.NewSource(5))
-	classes := spellings()
+	classes := spellings(simple)
+	reference := fallbackFull
+	if simple {
+		reference = fallbackSimple
+	}
 
 	// What a text is made of: all the folds to more runes than one, the
 	// runes others fold to, and some without a case
@@ -83,7 +104,11 @@ func TestIndexProbesSpellings(t *testing.T) {
 	for range rounds {
 		var folded []rune
 		for range 2 + rnd.Intn(7) {
-			switch rnd.Intn(8) {
+			kind := rnd.Intn(8)
+			if len(expansions) == 0 {
+				kind = max(kind, 2)
+			}
+			switch kind {
 			case 0, 1:
 				folded = append(folded, expansions[rnd.Intn(len(expansions))]...)
 			case 2:
@@ -128,10 +153,10 @@ func TestIndexProbesSpellings(t *testing.T) {
 
 		checkPattern(t, needle, haystacks...)
 		checkIndex(t, haystacks[0], needle)
-		if _, _, ok := pickStableProbes(needle); ok {
+		if _, _, ok := pickStableProbes(needle, simple); ok {
 			probed++
 		}
-		if start, _ := fallbackFull(haystacks[0], needle); start >= 0 {
+		if start, _ := reference(haystacks[0], needle); start >= 0 {
 			found++
 		}
 	}
@@ -146,8 +171,10 @@ func TestIndexProbesSpellings(t *testing.T) {
 // leaves what is shorter than a step to a buffer.
 func TestIndexProbesEveryPlace(t *testing.T) {
 	for _, needle := range []string{"Größe", "ПРИЁМ", "ab", "xΑΒΓΔΕΖΗΘ.", "Ǆungla dž", "queue length exceeded: 4096 bytes"} {
-		if _, _, ok := pickStableProbes(needle); !ok {
-			t.Fatalf("the needle %q has no probes", needle)
+		for _, simple := range []bool{false, true} {
+			if _, _, ok := pickStableProbes(needle, simple); !ok {
+				t.Fatalf("the needle %q has no probes, simple folding: %v", needle, simple)
+			}
 		}
 		match := strings.ToLower(needle)
 		for _, folding := range testFoldings {
@@ -168,62 +195,75 @@ func TestIndexProbesEveryPlace(t *testing.T) {
 	}
 }
 
-// What the probes are taken from: the runs of stable runes, by needle.
+// What the probes are taken from: the runs of stable runes, by needle and by
+// folding.
 func TestPickStableProbes(t *testing.T) {
 	for _, test := range []struct {
 		needle string
-		// The run the probes are of, or nothing for a needle without them
-		run string
+		// The run the probes are of under the full folding and under the
+		// simple one, or nothing for a needle without them
+		full, simple string
 	}{
-		{"hello", "hello"},
-		{"HELLO", "HELLO"},
+		{"hello", "hello", "hello"},
+		{"HELLO", "HELLO", "HELLO"},
 		// A 'k' has the Kelvin sign and an 's' the long s, of other lengths
-		{"basket", "ba"},
-		{"skins", "in"},
+		{"basket", "ba", "ba"},
+		{"skins", "in", "in"},
 		// A ligature can have the first letter of a needle as its last one,
-		// and a letter with a mark the last letter as its first one
-		{"lina", "in"},
-		{"which", "whic"},
+		// and a letter with a mark the last letter as its first one. There
+		// are none under the simple folding.
+		{"lina", "in", "lina"},
+		{"which", "whic", "which"},
 		// "st" and "fi" inside a needle are ligatures too, a 't' behind
 		// another letter is not
-		{"postfix", "po"},
-		{"gate", "gate"},
+		{"postfix", "po", "tfix"},
+		{"gate", "gate", "gate"},
 		// The cases of a character differ in a bit, or the characters that
 		// fold to it are of as many bytes
-		{"ÉCOLE", "ÉCOLE"},
-		{"ŻÓŁW", "ŻÓŁW"},
-		{"привет", "при"},
-		{"ΚΌΣΜΟΣ", "ΚΌΣΜΟΣ"},
-		{"ჯანმრთელობა", "ჯანმრთელობა"},
-		// 'ß' folds to two runes, and an 's' is not stable next to another
-		{"Straße", "ra"},
+		{"ÉCOLE", "ÉCOLE", "ÉCOLE"},
+		{"ŻÓŁW", "ŻÓŁW", "ŻÓŁW"},
+		{"привет", "при", "при"},
+		{"ΚΌΣΜΟΣ", "ΚΌΣΜΟΣ", "ΚΌΣΜΟΣ"},
+		{"ჯანმრთელობა", "ჯანმრთელობა", "ჯანმრთელობა"},
+		// 'ß' folds to two runes, and an 's' is not stable next to another.
+		// Under the simple folding it is a rune of the needle, which 'ẞ' of
+		// three bytes folds to.
+		{"Straße", "ra", "tra"},
+		// An 'α' in front of an 'ι' can be of a letter with an iota below it
+		{"και", "", "κα"},
 		// Nothing to look for
-		{"is", ""},
-		{"ss", ""},
-		{"x", ""},
-		{"\xffab", ""},
+		{"is", "", ""},
+		{"ss", "", ""},
+		{"x", "", ""},
+		{"\xffab", "", ""},
 	} {
-		probes, anchor, ok := pickStableProbes(test.needle)
-		if !ok {
-			if test.run != "" {
-				t.Errorf("the needle %q has no probes, want them of %q", test.needle, test.run)
+		for _, folding := range []struct {
+			simple bool
+			run    string
+			fold   *foldPages
+		}{{false, test.full, fullFold()}, {true, test.simple, simpleFold()}} {
+			probes, anchor, ok := pickStableProbes(test.needle, folding.simple)
+			if !ok {
+				if folding.run != "" {
+					t.Errorf("the needle %q has no probes, want them of %q (simple folding: %v)", test.needle, folding.run, folding.simple)
+				}
+				continue
 			}
-			continue
-		}
-		at := strings.Index(test.needle, test.run)
-		if test.run == "" || anchor != at || int(probes.reach) >= len(test.run) {
-			t.Errorf("the needle %q has probes %+v from %d on, want them of %q", test.needle, probes, anchor, test.run)
-			continue
-		}
-		// The bytes are the ones the run folds to, under their masks
-		var folded []byte
-		for _, r := range test.run {
-			var buffer [12]byte
-			folded = append(folded, buffer[:fullFold().encode(buffer[:], r)]...)
-		}
-		for i, offset := range probes.offsets {
-			if probes.bytes[i] != folded[offset]&probes.masks[i] || test.run[offset]&probes.masks[i] != probes.bytes[i] {
-				t.Errorf("the needle %q: probe %d of %+v is not the byte at its place in %q", test.needle, i, probes, test.run)
+			at := strings.Index(test.needle, folding.run)
+			if folding.run == "" || anchor != at || int(probes.reach) >= len(folding.run) {
+				t.Errorf("the needle %q has probes %+v from %d on, want them of %q (simple folding: %v)", test.needle, probes, anchor, folding.run, folding.simple)
+				continue
+			}
+			// The bytes are the ones the run folds to, under their masks
+			var folded []byte
+			for _, r := range folding.run {
+				var buffer [12]byte
+				folded = append(folded, buffer[:folding.fold.encode(buffer[:], r)]...)
+			}
+			for i, offset := range probes.offsets {
+				if probes.bytes[i] != folded[offset]&probes.masks[i] || folding.run[offset]&probes.masks[i] != probes.bytes[i] {
+					t.Errorf("the needle %q: probe %d of %+v is not the byte at its place in %q", test.needle, i, probes, folding.run)
+				}
 			}
 		}
 	}
@@ -232,12 +272,45 @@ func TestPickStableProbes(t *testing.T) {
 // The masks leave out the bits the characters that fold to a rune differ in,
 // and a rune one of them has another number of bytes than has none.
 func TestStabilityMasks(t *testing.T) {
-	masks, _ := stabilityTables()
+	// The characters that fold to one rune, under each of the foldings
+	folds := map[bool]map[rune]rune{false: {}, true: {}}
 	for source, mapping := range unicodeFullFold {
-		if mapping.count != 1 {
-			continue
+		if mapping.count == 1 {
+			folds[false][source] = rune(mapping.runes[0])
 		}
-		target := rune(mapping.runes[0])
+	}
+	for _, mapping := range unicodeSimpleFold {
+		folds[true][rune(mapping.source)] = rune(mapping.target)
+	}
+	for simple, pairs := range folds {
+		checkStabilityMasks(t, stabilityOf(simple).masks, pairs)
+	}
+
+	for _, check := range []struct {
+		simple bool
+		r      rune
+		mask   uint32
+	}{
+		{false, 'a', 0xFFFFFFDF}, {false, 'k', 0}, {false, 's', 0}, {false, 'é', 0xFFFFDFFF},
+		{false, 'я', 0xFFFFDFFE}, {false, 'в', 0}, {false, 'ą', 0xFFFFFEFF},
+		{true, 'a', 0xFFFFFFDF}, {true, 'k', 0}, {true, 's', 0}, {true, 'в', 0},
+		// 'ẞ' folds to it under the simple folding, and to "ss" under the full one
+		{true, 'ß', 0},
+	} {
+		if mask := stabilityOf(check.simple).masks[uint32(check.r)]; mask != check.mask {
+			t.Errorf("the mask of %q is %08x, want %08x (simple folding: %v)", check.r, mask, check.mask, check.simple)
+		}
+	}
+	if _, has := stabilityOf(false).masks['ß']; has {
+		t.Errorf("'ß' has a mask under the full folding, under which nothing folds to it")
+	}
+	if expansions := stabilityOf(true).expansions; len(expansions) != 0 {
+		t.Errorf("the simple folding has %d runes in folds to more runes than one", len(expansions))
+	}
+}
+
+func checkStabilityMasks(t *testing.T, masks map[uint32]uint32, folds map[rune]rune) {
+	for source, target := range folds {
 		var from, to [4]byte
 		same := stdutf8.EncodeRune(from[:], source) == stdutf8.EncodeRune(to[:], target)
 		mask := masks[uint32(target)]
@@ -253,14 +326,6 @@ func TestStabilityMasks(t *testing.T) {
 			}
 		}
 	}
-	for _, check := range []struct {
-		r    rune
-		mask uint32
-	}{{'a', 0xFFFFFFDF}, {'k', 0}, {'s', 0}, {'é', 0xFFFFDFFF}, {'я', 0xFFFFDFFE}, {'в', 0}, {'ą', 0xFFFFFEFF}} {
-		if mask := masks[uint32(check.r)]; mask != check.mask {
-			t.Errorf("the mask of %q is %08x, want %08x", check.r, mask, check.mask)
-		}
-	}
 }
 
 // The search leaves the probe kernel at a place that has the run in the bits
@@ -272,9 +337,10 @@ func TestIndexProbesLeavesKernel(t *testing.T) {
 		t.Skip("there is no probe kernel")
 	}
 	needle := "титsђиђ"
-	probes, anchor, ok := pickStableProbes(needle)
-	if !ok || needle[anchor:] != "ђиђ" {
-		t.Fatalf("the needle %q has probes %+v from %d on, want them of its end", needle, probes, anchor)
+	for _, simple := range []bool{false, true} {
+		if probes, anchor, ok := pickStableProbes(needle, simple); !ok || needle[anchor:] != "ђиђ" {
+			t.Fatalf("the needle %q has probes %+v from %d on, want them of its end", needle, probes, anchor)
+		}
 	}
 	var window needleWindow
 	if analyzeNeedle(needle, &window); window.start != 0 || !hasScanKernel(window.script) {
@@ -292,9 +358,11 @@ func TestIndexProbesLeavesKernel(t *testing.T) {
 	// And the search comes back to the probe kernel behind a stretch, where
 	// a match can have its run in the stretch and its window behind it
 	needle = "приskводаводавода"
-	probes, anchor, ok = pickStableProbes(needle)
-	if analyzeNeedle(needle, &window); !ok || anchor != 0 || window.start == 0 || !hasScanKernel(window.script) {
-		t.Fatalf("the needle %q has probes %+v from %d on and the window %+v, want the window behind the run", needle, probes, anchor, window)
+	analyzeNeedle(needle, &window)
+	for _, simple := range []bool{false, true} {
+		if probes, anchor, ok := pickStableProbes(needle, simple); !ok || anchor != 0 || window.start == 0 || !hasScanKernel(window.script) {
+			t.Fatalf("the needle %q has probes %+v from %d on and the window %+v, want the window behind the run", needle, probes, anchor, window)
+		}
 	}
 	starts := strings.Repeat("при ", probeFailures+1)
 	for length := probeStretch - 2*probeStep; length < probeStretch+2*probeStep; length++ {

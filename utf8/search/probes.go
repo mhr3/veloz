@@ -29,11 +29,17 @@ import (
 //     'k', which the Kelvin sign folds to, and not an 's', for the long s
 //   - no character that folds to more runes than one can have it among them
 //     where it is in the needle: not the 'i' of "fi", for the ligature, and
-//     not an 'n' the needle ends with, for 'ŉ'
+//     not an 'n' the needle starts with, for 'ŉ'
 //
 // In a match, the haystack has the runs of the needle byte for byte in the
 // bits of the masks. So the candidates are all the places a match can have
 // the run at.
+//
+// The kernel is the same for the two foldings, and what is stable is not:
+// under the simple one no character folds to more runes than one, so the
+// second of the two is no limit there, and the 'i' of "fi" is as good as any.
+// The characters that fold to a rune are not the same either: 'ẞ' folds to
+// 'ß' under the simple folding alone.
 
 // maskedProbes is what the probe kernel looks for: three bytes at their
 // places from where the run starts, each in the bits of its mask. The kernels
@@ -66,36 +72,55 @@ type expansion struct {
 	place uint8
 }
 
-// stability is what the choice of a run knows of the folding, made when the
-// first needle is compiled.
-var stability struct {
+// stability is what the choice of a run knows of a folding, made when the
+// first needle is compiled under it.
+type stability struct {
 	once sync.Once
 	// For a rune other runes fold to: the bits that its bytes have in common
 	// with the bytes of all of them, the first byte in the low bits, or zero
 	// if one of them has another number of bytes
 	masks map[uint32]uint32
-	// For a rune in a fold to more runes than one: those folds
+	// For a rune in a fold to more runes than one: those folds. The simple
+	// folding has none.
 	expansions map[uint32][]expansion
 }
 
-func stabilityTables() (masks map[uint32]uint32, expansions map[uint32][]expansion) {
-	stability.once.Do(func() {
-		stability.masks = make(map[uint32]uint32)
-		stability.expansions = make(map[uint32][]expansion)
+var fullStability, simpleStability stability
+
+// folds takes a character that folds to one rune into the masks.
+func (s *stability) folds(source rune, target uint32) {
+	mask, seen := s.masks[target]
+	if !seen {
+		mask = ^uint32(0)
+	}
+	var from, to [4]byte
+	if stdutf8.EncodeRune(from[:], source) != stdutf8.EncodeRune(to[:], rune(target)) {
+		mask = 0
+	}
+	mask &^= binary.LittleEndian.Uint32(from[:]) ^ binary.LittleEndian.Uint32(to[:])
+	s.masks[target] = mask
+}
+
+// stabilityOf returns the stability of the full folding, or of the simple
+// one.
+func stabilityOf(simple bool) *stability {
+	if simple {
+		simpleStability.once.Do(func() {
+			simpleStability.masks = make(map[uint32]uint32)
+			for _, mapping := range unicodeSimpleFold {
+				simpleStability.folds(rune(mapping.source), mapping.target)
+			}
+		})
+		return &simpleStability
+	}
+
+	fullStability.once.Do(func() {
+		fullStability.masks = make(map[uint32]uint32)
+		fullStability.expansions = make(map[uint32][]expansion)
 
 		for source, mapping := range unicodeFullFold {
 			if mapping.count == 1 {
-				target := mapping.runes[0]
-				mask, seen := stability.masks[target]
-				if !seen {
-					mask = ^uint32(0)
-				}
-				var from, to [4]byte
-				if stdutf8.EncodeRune(from[:], source) != stdutf8.EncodeRune(to[:], rune(target)) {
-					mask = 0
-				}
-				mask &^= binary.LittleEndian.Uint32(from[:]) ^ binary.LittleEndian.Uint32(to[:])
-				stability.masks[target] = mask
+				fullStability.folds(source, mapping.runes[0])
 				continue
 			}
 
@@ -103,26 +128,30 @@ func stabilityTables() (masks map[uint32]uint32, expansions map[uint32][]expansi
 			for place := range mapping.count {
 				r := mapping.runes[place]
 				added := expansion{runes: mapping.runes, count: mapping.count, place: place}
-				for _, known := range stability.expansions[r] {
+				for _, known := range fullStability.expansions[r] {
 					if known == added {
 						continue places
 					}
 				}
-				stability.expansions[r] = append(stability.expansions[r], added)
+				fullStability.expansions[r] = append(fullStability.expansions[r], added)
 			}
 		}
 	})
-	return stability.masks, stability.expansions
+	return &fullStability
 }
 
-// pickStableProbes picks what the probe kernel looks for: the run of stable
-// runes of the needle that tells the most of where the needle is, and three
-// bytes of it. anchor is where the run starts in the needle. There is none
-// for a needle that is not valid UTF-8, and for one without a run that is
-// worth a search.
-func pickStableProbes(needle string) (probes maskedProbes, anchor int, ok bool) {
-	masks, expansions := stabilityTables()
-	full := fullFold()
+// pickStableProbes picks what the probe kernel looks for under a folding:
+// the run of stable runes of the needle that tells the most of where the
+// needle is, and three bytes of it. anchor is where the run starts in the
+// needle. There is none for a needle that is not valid UTF-8, and for one
+// without a run that is worth a search.
+func pickStableProbes(needle string, simple bool) (probes maskedProbes, anchor int, ok bool) {
+	stable := stabilityOf(simple)
+	masks, expansions := stable.masks, stable.expansions
+	fold := fullFold()
+	if simple {
+		fold = simpleFold()
+	}
 
 	// What the needle folds to, with where the character of each rune starts
 	// in it
@@ -136,7 +165,7 @@ func pickStableProbes(needle string) (probes maskedProbes, anchor int, ok bool) 
 		if r == stdutf8.RuneError && size == 1 {
 			return maskedProbes{}, 0, false
 		}
-		for rest := full.rune(r); rest != 0 && count < probeRunes; rest >>= runeBits {
+		for rest := fold.rune(r); rest != 0 && count < probeRunes; rest >>= runeBits {
 			runes[count] = uint32(rest.first() - 1)
 			offsets[count] = uint16(offset)
 			count++

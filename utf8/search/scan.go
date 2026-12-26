@@ -197,7 +197,7 @@ func (p *Pattern) compileProbes() {
 	}
 	if probeKernel && hasProbeKernel() {
 		var anchor int
-		if p.masked, anchor, p.probed = pickStableProbes(needle); p.probed {
+		if p.masked, anchor, p.probed = pickStableProbes(needle, p.simple); p.probed {
 			p.runHead, p.fromRun = needle[:anchor], needle[anchor:]
 			p.failureShift = probeFailureShift
 			if p.masked.bytes[0]|p.masked.bytes[1]|p.masked.bytes[2] < stdutf8.RuneSelf {
