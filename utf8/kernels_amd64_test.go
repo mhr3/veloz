@@ -1,3 +1,5 @@
+//go:build !noasm && amd64
+
 package utf8
 
 // forEachKernel calls fn for every kernel of ValidString this CPU can run, by
