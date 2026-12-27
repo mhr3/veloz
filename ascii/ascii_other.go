@@ -1,4 +1,4 @@
-//go:build (!amd64 && !arm64) || (noasm && arm64)
+//go:build (!amd64 && !arm64) || noasm
 
 package ascii
 
