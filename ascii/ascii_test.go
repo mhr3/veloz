@@ -7,8 +7,6 @@ import (
 	"testing"
 	"unicode"
 	"unsafe"
-
-	segAscii "github.com/segmentio/asm/ascii"
 )
 
 func makeASCII(n int) []byte {
@@ -557,13 +555,6 @@ func BenchmarkAsciiValid(b *testing.B) {
 			}
 		})
 
-		b.Run(fmt.Sprintf("segment-%d", n), func(b *testing.B) {
-			b.SetBytes(int64(len(asciiStr)))
-			for i := 0; i < b.N; i++ {
-				segAscii.ValidString(asciiStr)
-			}
-		})
-
 		b.Run(fmt.Sprintf("simd-%d", n), func(b *testing.B) {
 			b.SetBytes(int64(len(asciiStr)))
 			for i := 0; i < b.N; i++ {
@@ -617,13 +608,6 @@ func BenchmarkAsciiEqualFold(b *testing.B) {
 			b.SetBytes(int64(len(s1)))
 			for i := 0; i < b.N; i++ {
 				strings.EqualFold(s1, s2)
-			}
-		})
-
-		b.Run(fmt.Sprintf("segment-%d", n), func(b *testing.B) {
-			b.SetBytes(int64(len(s1)))
-			for i := 0; i < b.N; i++ {
-				segAscii.EqualFoldString(s1, s2)
 			}
 		})
 
