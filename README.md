@@ -133,13 +133,20 @@ func main() {
 | ascii.IndexFold    | AMD Zen 5  | 9,007        | 68,491       | 7.6x    |
 | ascii.IndexAny     | AMD Zen 5  | 3,874        | 41,099       | 10.6x   |
 | utf8.ValidString   | AMD Zen 5  | 2,338        | 78,415       | 33.5x   |
+| search.IndexString | AMD Zen 5  |   252        | 58,625       | 232.6x  |
 | ascii.ValidString  | Graviton 2 | 5,330        | 33,768       | 6.3x    |
 | ascii.EqualFold    | Graviton 2 |   708        | 10,963       | 15.5x   |
 | ascii.IndexFold    | Graviton 2 | 2,638        | 12,250       | 4.6x    |
 | ascii.IndexAny     | Graviton 2 | 1,203        | 8,896        | 7.4x    |
 | utf8.ValidString   | Graviton 2 |   678        | 4,514        | 6.7x    |
+| search.IndexString | Graviton 4 |   141        | 14,787       | 104.9x  |
 | ascii.ValidString  | Apple M2   | 12,187       | 90,323       | 7.4x    |
 | ascii.EqualFold    | Apple M2   | 1,950        | 31,952       | 16.4x   |
 | ascii.IndexFold    | Apple M2   | 7,251        | 41,168       | 5.7x    |
 | ascii.IndexAny     | Apple M2   | 2,852        | 25,595       | 9.0x    |
 | utf8.ValidString   | Apple M2   | 2,000        | 12,558       | 6.3x    |
+
+The `search.IndexString` rows are a compiled pattern under the full case folding on 4 KB of Cyrillic
+text without the needle (`BenchmarkPattern/Cyrillic/Miss/Full`), and naive is the search of the
+package in Go alone, a build with `-tags noasm`. On ASCII text that search is about twice as fast,
+and the kernels are as fast as on Cyrillic.
