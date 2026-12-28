@@ -1,5 +1,8 @@
 # veloz
 
+[![Go Reference](https://pkg.go.dev/badge/github.com/mhr3/veloz.svg)](https://pkg.go.dev/github.com/mhr3/veloz)
+[![Test](https://github.com/mhr3/veloz/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/mhr3/veloz/actions/workflows/test.yml?query=branch%3Amain)
+
 Veloz is a high-performance SIMD-accelerated library for ASCII and UTF-8 string operations in Go. It provides fast validation and case-insensitive string matching, leveraging SIMD instructions on supported architectures for significant performance improvements over standard library implementations.
 
 While amd64 SIMD optimizations are becoming common in the Go ecosystem, arm64 (NEON) support is often overlooked. Veloz focuses on providing first-class SIMD acceleration for arm64, making it ideal for deployment on ARM-based servers like AWS Graviton, Apple Silicon, and other ARM platforms.
