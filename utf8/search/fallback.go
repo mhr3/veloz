@@ -286,6 +286,7 @@ func fallbackRolling(haystack, needle string) (start, end int) {
 	}
 
 	ringHead := 0
+	var spent spending
 	for {
 		if windowHash == needleHash &&
 			fallbackWindowEqual(&windowRunes, ringHead, needleRunes[:needlePrefixCount]) {
@@ -295,10 +296,16 @@ func fallbackRolling(haystack, needle string) (start, end int) {
 			if needleTotalCount <= fallbackRingCapacity {
 				return windowStart, haystackIterator.offset
 			}
-			if length, ok := fallbackVerifyLong(
+			length, ok := fallbackVerifyLong(
 				haystack[windowStart:], needle, int(windowSkipCounts[ringHead]),
-			); ok {
+			)
+			if ok {
 				return windowStart, windowStart + length
+			}
+			// The haystack has the first runes of the needle over and over,
+			// with more of it behind them
+			if spent.add(windowStart, length, needle) {
+				return indexRabinKarp(fullFold(), haystack, needle, windowStart)
 			}
 		}
 
@@ -339,7 +346,8 @@ func fallbackWindowEqual(
 
 // fallbackVerifyLong reports whether the haystack, without its first
 // skipRunes folded runes, starts with the needle, and how many of its bytes
-// the match takes.
+// the match takes. Without a match the bytes are the ones that were
+// compared.
 func fallbackVerifyLong(haystack, needle string, skipRunes int) (int, bool) {
 	haystackIterator := newFallbackIterator(haystack)
 	for range skipRunes {
@@ -356,7 +364,7 @@ func fallbackVerifyLong(haystack, needle string, skipRunes int) (int, bool) {
 		}
 		haystackRune, _, _, haveHaystack := haystackIterator.next()
 		if !haveHaystack || needleRune != haystackRune {
-			return 0, false
+			return haystackIterator.offset, false
 		}
 	}
 }

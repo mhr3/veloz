@@ -27,13 +27,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-typedef uint8_t sz_u8_t;
-typedef uint32_t sz_u32_t;
-typedef size_t sz_size_t;
-
-#define SZ_HELPER_AUTO static inline __attribute__((always_inline, unused))
 #define SZ_HELPER_INLINE static inline __attribute__((always_inline, unused))
-#define sz_unused_(x) ((void)(x))
 
 /* needleWindow of scan.go */
 typedef struct {
@@ -70,8 +64,8 @@ _Static_assert(sizeof(index_fold_window_t) == 40, "the window is not as scan.go 
  *      onto [0, limit] and `VPMINUB` + `VPCMPEQB` realize the unsigned `≤` in two single-uop
  *      instructions - cheaper and clearer than the sign-flip `VPXOR` + `VPCMPGTB` alternative.
  */
-SZ_HELPER_INLINE __m256i sz_utf8_uncased_haswell_in_byte_range_(__m256i values_ymm, sz_u8_t range_start,
-                                                                sz_u8_t range_length) {
+SZ_HELPER_INLINE __m256i sz_utf8_uncased_haswell_in_byte_range_(__m256i values_ymm, uint8_t range_start,
+                                                                uint8_t range_length) {
     __m256i offsets_ymm = _mm256_sub_epi8(values_ymm, _mm256_set1_epi8((char)range_start));
     return _mm256_cmpeq_epi8(_mm256_min_epu8(offsets_ymm, _mm256_set1_epi8((char)(range_length - 1))), offsets_ymm);
 }
@@ -99,15 +93,15 @@ SZ_HELPER_INLINE __m256i sz_utf8_uncased_haswell_next_bytes_(__m256i source_ymm)
 }
 
 /** @brief First N bits set, with the full-width case handled without an undefined shift. */
-SZ_HELPER_INLINE sz_u32_t sz_utf8_uncased_haswell_mask_until_(sz_size_t n) {
-    return n >= 32 ? 0xFFFFFFFFu : (((sz_u32_t)1u << (unsigned)n) - 1u);
+SZ_HELPER_INLINE uint32_t sz_utf8_uncased_haswell_mask_until_(size_t n) {
+    return n >= 32 ? 0xFFFFFFFFu : (((uint32_t)1u << (unsigned)n) - 1u);
 }
 
 /**
  *  @brief Fold a YMM register using ASCII case folding rules.
  *  @sa sz_utf8_uncased_rune_ascii_invariant_k
  */
-SZ_HELPER_AUTO __m256i sz_utf8_uncased_search_haswell_ascii_fold_ymm_(__m256i text_ymm) {
+SZ_HELPER_INLINE __m256i sz_utf8_uncased_search_haswell_ascii_fold_ymm_(__m256i text_ymm) {
     // Only fold bytes in range A-Z; the masked add avoids `VPBLENDVB` (2 uops on Haswell)
     __m256i is_ascii_upper_ymm = sz_utf8_uncased_haswell_in_byte_range_(text_ymm, 'A', 26);
     return _mm256_add_epi8(text_ymm, _mm256_and_si256(is_ascii_upper_ymm, _mm256_set1_epi8(0x20)));
@@ -166,30 +160,30 @@ SZ_HELPER_INLINE __m256i sz_utf8_uncased_search_haswell_western_europe_fold_ymm_
  *  the next (overlapping) chunk.
  */
 /* `full_fold` is all ones under the full folding, and zero under the simple one */
-SZ_HELPER_INLINE sz_u32_t sz_utf8_uncased_search_haswell_western_europe_alarm_ymm_(__m256i text_ymm,
-                                                                                   sz_u32_t full_fold) {
+SZ_HELPER_INLINE uint32_t sz_utf8_uncased_search_haswell_western_europe_alarm_ymm_(__m256i text_ymm,
+                                                                                   uint32_t full_fold) {
     // Lead bytes (5 CMPEQ + movemask)
-    sz_u32_t is_e1_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xE1)));
-    sz_u32_t is_e2_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xE2)));
-    sz_u32_t is_ef_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xEF)));
-    sz_u32_t is_c5_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xC5)));
-    sz_u32_t is_c3_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xC3)));
+    uint32_t is_e1_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xE1)));
+    uint32_t is_e2_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xE2)));
+    uint32_t is_ef_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xEF)));
+    uint32_t is_c5_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xC5)));
+    uint32_t is_c3_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xC3)));
 
     // Second/third bytes (8 CMPEQ + movemask)
-    sz_u32_t is_ba_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xBA)));
-    sz_u32_t is_84_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0x84)));
-    sz_u32_t is_ac_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xAC)));
-    sz_u32_t is_bf_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xBF)));
-    sz_u32_t is_9f_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0x9F)));
-    sz_u32_t is_aa_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xAA)));
-    sz_u32_t is_ab_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xAB)));
-    sz_u32_t is_b8_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xB8)));
+    uint32_t is_ba_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xBA)));
+    uint32_t is_84_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0x84)));
+    uint32_t is_ac_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xAC)));
+    uint32_t is_bf_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xBF)));
+    uint32_t is_9f_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0x9F)));
+    uint32_t is_aa_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xAA)));
+    uint32_t is_ab_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xAB)));
+    uint32_t is_b8_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xB8)));
 
     // E1 BA is dangerous only when the third byte is 96-9E; the refinement is branched-over
     // since most non-Vietnamese text has no E1 BA pairs at all
-    sz_u32_t is_e1_ba_danger_mask = (is_e1_mask << 1) & is_ba_mask;
+    uint32_t is_e1_ba_danger_mask = (is_e1_mask << 1) & is_ba_mask;
     if (is_e1_ba_danger_mask) {
-        sz_u32_t is_expanding_third_mask = (sz_u32_t)_mm256_movemask_epi8(
+        uint32_t is_expanding_third_mask = (uint32_t)_mm256_movemask_epi8(
             sz_utf8_uncased_haswell_in_byte_range_(text_ymm, 0x96, 0x09));
         is_e1_ba_danger_mask &= is_expanding_third_mask >> 1;
     }
@@ -261,22 +255,22 @@ SZ_HELPER_INLINE __m256i sz_utf8_uncased_search_haswell_central_europe_fold_ymm_
  *  - EF AC 80-86: Latin ligatures 'ﬀ'-'ﬆ' → ASCII pairs/triples
  */
 /* `full_fold` is all ones under the full folding, and zero under the simple one */
-SZ_HELPER_INLINE sz_u32_t sz_utf8_uncased_search_haswell_central_europe_alarm_ymm_(__m256i text_ymm,
-                                                                                   sz_u32_t full_fold) {
+SZ_HELPER_INLINE uint32_t sz_utf8_uncased_search_haswell_central_europe_alarm_ymm_(__m256i text_ymm,
+                                                                                   uint32_t full_fold) {
     // Lead bytes (5 CMPEQ + movemask)
-    sz_u32_t is_e2_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xE2)));
-    sz_u32_t is_c3_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xC3)));
-    sz_u32_t is_c4_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xC4)));
-    sz_u32_t is_c5_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xC5)));
-    sz_u32_t is_ef_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xEF)));
+    uint32_t is_e2_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xE2)));
+    uint32_t is_c3_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xC3)));
+    uint32_t is_c4_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xC4)));
+    uint32_t is_c5_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xC5)));
+    uint32_t is_ef_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xEF)));
 
     // Second bytes (6 CMPEQ + movemask)
-    sz_u32_t is_84_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0x84)));
-    sz_u32_t is_9f_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0x9F)));
-    sz_u32_t is_b0_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xB0)));
-    sz_u32_t is_bf_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xBF)));
-    sz_u32_t is_ac_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xAC)));
-    sz_u32_t is_b8_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xB8)));
+    uint32_t is_84_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0x84)));
+    uint32_t is_9f_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0x9F)));
+    uint32_t is_b0_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xB0)));
+    uint32_t is_bf_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xBF)));
+    uint32_t is_ac_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xAC)));
+    uint32_t is_b8_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xB8)));
 
     // Danger mask construction
     // Sharp S and Dotted I under the full folding alone: under the simple one no other
@@ -336,13 +330,13 @@ SZ_HELPER_INLINE __m256i sz_utf8_uncased_search_haswell_cyrillic_fold_ymm_(__m25
  *  absent from virtually all real Cyrillic text, so the third-byte refinement hides behind
  *  a branch and the hot path is two compares.
  */
-SZ_HELPER_INLINE sz_u32_t sz_utf8_uncased_search_haswell_cyrillic_alarm_ymm_(__m256i text_ymm, sz_u32_t load_mask) {
-    sz_unused_(load_mask); // Present for the shared `index_fold_alarm_t` signature
-    sz_u32_t is_e1_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xE1)));
-    sz_u32_t is_b2_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xB2)));
-    sz_u32_t danger_mask = (is_e1_mask << 1) & is_b2_mask;
+SZ_HELPER_INLINE uint32_t sz_utf8_uncased_search_haswell_cyrillic_alarm_ymm_(__m256i text_ymm, uint32_t load_mask) {
+    (void)load_mask; // Present for the shared `index_fold_alarm_t` signature
+    uint32_t is_e1_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xE1)));
+    uint32_t is_b2_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xB2)));
+    uint32_t danger_mask = (is_e1_mask << 1) & is_b2_mask;
     if (danger_mask) {
-        sz_u32_t is_folding_third_mask = (sz_u32_t)_mm256_movemask_epi8(
+        uint32_t is_folding_third_mask = (uint32_t)_mm256_movemask_epi8(
             sz_utf8_uncased_haswell_in_byte_range_(text_ymm, 0x80, 0x09));
         danger_mask &= is_folding_third_mask >> 1;
     }
@@ -400,14 +394,14 @@ SZ_HELPER_INLINE __m256i sz_utf8_uncased_search_haswell_armenian_fold_ymm_(__m25
  *  never appear inside Armenian haystacks, so the coarser test costs nothing in practice.
  */
 /* `full_fold` is all ones under the full folding, and zero under the simple one */
-SZ_HELPER_INLINE sz_u32_t sz_utf8_uncased_search_haswell_armenian_alarm_ymm_(__m256i text_ymm, sz_u32_t full_fold) {
+SZ_HELPER_INLINE uint32_t sz_utf8_uncased_search_haswell_armenian_alarm_ymm_(__m256i text_ymm, uint32_t full_fold) {
     // Lead bytes (2 CMPEQ + movemask)
-    sz_u32_t is_d6_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xD6)));
-    sz_u32_t is_ef_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xEF)));
+    uint32_t is_d6_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xD6)));
+    uint32_t is_ef_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xEF)));
 
     // Second bytes (2 CMPEQ + movemask)
-    sz_u32_t is_87_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0x87)));
-    sz_u32_t is_ac_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xAC)));
+    uint32_t is_87_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0x87)));
+    uint32_t is_ac_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xAC)));
 
     // Danger mask construction
     // Ech-Yiwn under the full folding alone: under the simple one no other character is equal
@@ -500,28 +494,28 @@ SZ_HELPER_INLINE __m256i sz_utf8_uncased_search_haswell_greek_fold_ymm_(__m256i 
  *  never fire - but when they do, the driver's step−2 retreat keeps a 3-byte danger
  *  sequence straddling the chunk edge fully visible in the next chunk.
  */
-SZ_HELPER_INLINE sz_u32_t sz_utf8_uncased_search_haswell_greek_alarm_ymm_(__m256i text_ymm, sz_u32_t load_mask) {
-    sz_unused_(load_mask); // Present for the shared `index_fold_alarm_t` signature
+SZ_HELPER_INLINE uint32_t sz_utf8_uncased_search_haswell_greek_alarm_ymm_(__m256i text_ymm, uint32_t load_mask) {
+    (void)load_mask; // Present for the shared `index_fold_alarm_t` signature
 
     // Lead bytes (5 CMPEQ + movemask)
-    sz_u32_t is_ce_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xCE)));
-    sz_u32_t is_cf_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xCF)));
-    sz_u32_t is_e2_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xE2)));
-    sz_u32_t is_e1_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xE1)));
-    sz_u32_t is_cd_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xCD)));
+    uint32_t is_ce_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xCE)));
+    uint32_t is_cf_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xCF)));
+    uint32_t is_e2_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xE2)));
+    uint32_t is_e1_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xE1)));
+    uint32_t is_cd_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xCD)));
 
     // Second bytes (9 CMPEQ + movemask)
-    sz_u32_t is_90_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0x90)));
-    sz_u32_t is_b0_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xB0)));
-    sz_u32_t is_9x_mask = is_90_mask |
-                          (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0x91))) |
-                          (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0x95))) |
-                          (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0x96)));
-    sz_u32_t is_bx_mask = is_b0_mask |
-                          (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xB1))) |
-                          (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xB4))) |
-                          (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xB5)));
-    sz_u32_t is_84_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0x84)));
+    uint32_t is_90_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0x90)));
+    uint32_t is_b0_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xB0)));
+    uint32_t is_9x_mask = is_90_mask |
+                          (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0x91))) |
+                          (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0x95))) |
+                          (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0x96)));
+    uint32_t is_bx_mask = is_b0_mask |
+                          (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xB1))) |
+                          (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xB4))) |
+                          (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xB5)));
+    uint32_t is_84_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0x84)));
 
     // Danger mask construction
     return ((is_ce_mask << 1) & (is_90_mask | is_b0_mask)) | // 'ΐ', 'ΰ' (CE 90 / CE B0)
@@ -620,41 +614,41 @@ SZ_HELPER_INLINE __m256i sz_utf8_uncased_search_haswell_vietnamese_fold_ymm_(__m
  *  Ice Lake reference bit-for-bit.
  */
 /* `full_fold` is all ones under the full folding, and zero under the simple one */
-SZ_HELPER_INLINE sz_u32_t sz_utf8_uncased_search_haswell_vietnamese_alarm_ymm_(__m256i text_ymm, sz_u32_t full_fold) {
+SZ_HELPER_INLINE uint32_t sz_utf8_uncased_search_haswell_vietnamese_alarm_ymm_(__m256i text_ymm, uint32_t full_fold) {
     // Lead bytes (6 CMPEQ + movemask)
-    sz_u32_t is_e1_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xE1)));
-    sz_u32_t is_c3_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xC3)));
-    sz_u32_t is_c4_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xC4)));
-    sz_u32_t is_c5_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xC5)));
-    sz_u32_t is_ef_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xEF)));
-    sz_u32_t is_e2_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xE2)));
+    uint32_t is_e1_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xE1)));
+    uint32_t is_c3_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xC3)));
+    uint32_t is_c4_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xC4)));
+    uint32_t is_c5_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xC5)));
+    uint32_t is_ef_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xEF)));
+    uint32_t is_e2_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xE2)));
 
     // Vietnamese text is dense in E1 (and the safe E1 BA letters), but plain Latin chunks
     // skip all the second-byte work behind this early exit
     if (!(is_e1_mask | is_c3_mask | is_c4_mask | is_c5_mask | is_ef_mask | is_e2_mask)) return 0;
 
     // E1 BA pairs refine on the expanding 96-9F third byte
-    sz_u32_t is_ba_second_mask = (is_e1_mask << 1) & (sz_u32_t)_mm256_movemask_epi8(
+    uint32_t is_ba_second_mask = (is_e1_mask << 1) & (uint32_t)_mm256_movemask_epi8(
                                                          _mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xBA)));
-    sz_u32_t is_bad_third_mask = (is_ba_second_mask << 1) &
-                                 (sz_u32_t)_mm256_movemask_epi8(
+    uint32_t is_bad_third_mask = (is_ba_second_mask << 1) &
+                                 (uint32_t)_mm256_movemask_epi8(
                                      sz_utf8_uncased_haswell_in_byte_range_(text_ymm, 0x96, 0x0A));
 
     // Two-byte pair alarms (5 CMPEQ + movemask)
-    sz_u32_t is_bf_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xBF)));
+    uint32_t is_bf_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xBF)));
     // Sharp S under the full folding alone: under the simple one no other character but its
     // capital is equal to it, and no window has either
-    sz_u32_t sharp_s_mask = (is_c3_mask << 1) & full_fold &
-                            (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0x9F)));
-    sz_u32_t long_s_mask = (is_c5_mask << 1) & is_bf_mask;
-    sz_u32_t ligature_mask = (is_ef_mask << 1) &
-                             (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xAC)));
-    sz_u32_t kelvin_mask = (is_e2_mask << 1) &
-                           (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0x84)));
+    uint32_t sharp_s_mask = (is_c3_mask << 1) & full_fold &
+                            (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0x9F)));
+    uint32_t long_s_mask = (is_c5_mask << 1) & is_bf_mask;
+    uint32_t ligature_mask = (is_ef_mask << 1) &
+                             (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xAC)));
+    uint32_t kelvin_mask = (is_e2_mask << 1) &
+                           (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0x84)));
     // L with middle dot (C4 BF) and Y with diaeresis (C5 B8) change their lead byte when folded
-    sz_u32_t l_dot_mask = (is_c4_mask << 1) & is_bf_mask;
-    sz_u32_t y_diaeresis_mask = (is_c5_mask << 1) &
-                                (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xB8)));
+    uint32_t l_dot_mask = (is_c4_mask << 1) & is_bf_mask;
+    uint32_t y_diaeresis_mask = (is_c5_mask << 1) &
+                                (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xB8)));
 
     // Shift back to sequence-start positions
     return (is_bad_third_mask >> 2) |
@@ -676,24 +670,24 @@ SZ_HELPER_INLINE sz_u32_t sz_utf8_uncased_search_haswell_vietnamese_alarm_ymm_(_
  *  [A0, E5], so tail chunks stay safe-negative. The result is shifted back to the
  *  SEQUENCE-START positions, mirroring the Ice Lake reference bit-for-bit.
  */
-SZ_HELPER_INLINE sz_u32_t sz_utf8_uncased_search_haswell_georgian_alarm_ymm_(__m256i text_ymm, sz_u32_t load_mask) {
-    sz_unused_(load_mask); // Padded loads zero absent bytes, so range compares are safe-negative
+SZ_HELPER_INLINE uint32_t sz_utf8_uncased_search_haswell_georgian_alarm_ymm_(__m256i text_ymm, uint32_t load_mask) {
+    (void)load_mask; // Padded loads zero absent bytes, so range compares are safe-negative
 
     // Lead bytes (2 CMPEQ + movemask)
-    sz_u32_t is_e1_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xE1)));
-    sz_u32_t is_e2_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xE2)));
+    uint32_t is_e1_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xE1)));
+    uint32_t is_e2_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xE2)));
 
     // Second bytes (3 CMPEQ + movemask)
-    sz_u32_t is_b2_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xB2)));
-    sz_u32_t is_82_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0x82)));
-    sz_u32_t is_b4_mask = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xB4)));
+    uint32_t is_b2_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xB2)));
+    uint32_t is_82_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0x82)));
+    uint32_t is_b4_mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(text_ymm, _mm256_set1_epi8((char)0xB4)));
 
     // E1 B2 = Mtavruli; E1 82 refines on the A0-E5 third byte for Asomtavruli; E2 B4 = Nuskhuri
-    sz_u32_t mtavruli_mask = (is_e1_mask << 1) & is_b2_mask;
-    sz_u32_t asomtavruli_mask = (((is_e1_mask << 1) & is_82_mask) << 1) &
-                                (sz_u32_t)_mm256_movemask_epi8(
+    uint32_t mtavruli_mask = (is_e1_mask << 1) & is_b2_mask;
+    uint32_t asomtavruli_mask = (((is_e1_mask << 1) & is_82_mask) << 1) &
+                                (uint32_t)_mm256_movemask_epi8(
                                     sz_utf8_uncased_haswell_in_byte_range_(text_ymm, 0xA0, 0x46));
-    sz_u32_t nuskhuri_mask = (is_e2_mask << 1) & is_b4_mask;
+    uint32_t nuskhuri_mask = (is_e2_mask << 1) & is_b4_mask;
 
     // Shift back to sequence-start positions
     return (mtavruli_mask >> 1) | (asomtavruli_mask >> 2) | (nuskhuri_mask >> 1);
@@ -736,7 +730,7 @@ SZ_HELPER_INLINE __m256i index_fold_ascii_alarm_bits_(__m256i bytes, __m128i hig
         _mm256_shuffle_epi8(_mm256_broadcastsi128_si256(low), _mm256_and_si256(bytes, half)));
 }
 
-SZ_HELPER_INLINE sz_u32_t index_fold_ascii_alarm_avx2_(__m256i text, sz_u32_t alarms) {
+SZ_HELPER_INLINE uint32_t index_fold_ascii_alarm_avx2_(__m256i text, uint32_t alarms) {
     /* None of the characters is ASCII, and most chunks of a text in the Latin alphabet are */
     if (!_mm256_movemask_epi8(text))
         return 0;
@@ -776,7 +770,7 @@ SZ_HELPER_INLINE sz_u32_t index_fold_ascii_alarm_avx2_(__m256i text, sz_u32_t al
 /* The scan loop, and the kernels made of it. */
 
 typedef __m256i (*index_fold_fold_t)(__m256i text);
-typedef sz_u32_t (*index_fold_alarm_t)(__m256i text, sz_u32_t full_fold);
+typedef uint32_t (*index_fold_alarm_t)(__m256i text, uint32_t full_fold);
 
 /*
  * Looks at the haystack in chunks of 32 bytes, for as long as there is a whole
@@ -795,8 +789,8 @@ SZ_HELPER_INLINE int64_t index_fold_scan_avx2_(index_fold_fold_t fold, index_fol
     const index_fold_window_t *needle = (const index_fold_window_t *)needle_window;
     const int64_t window_length = needle->folded_length;
     const int64_t step = 33 - window_length - (alarm ? 2 : 0);
-    const sz_u32_t step_mask = sz_utf8_uncased_haswell_mask_until_((sz_size_t)step);
-    const sz_u32_t alarms = needle->alarms;
+    const uint32_t step_mask = sz_utf8_uncased_haswell_mask_until_((size_t)step);
+    const uint32_t alarms = needle->alarms;
 
     const uint32_t offset_second = needle->probe_second;
     const uint32_t offset_third = needle->probe_third;
@@ -811,7 +805,7 @@ SZ_HELPER_INLINE int64_t index_fold_scan_avx2_(index_fold_fold_t fold, index_fol
     const __m128i lanes = _mm_setr_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
     const __m128i window = _mm_loadu_si128((const __m128i *)needle->folded);
     const __m128i window_keep = _mm_cmpgt_epi8(_mm_set1_epi8((char)window_length), lanes);
-    const sz_u32_t window_mask = sz_utf8_uncased_haswell_mask_until_((sz_size_t)window_length);
+    const uint32_t window_mask = sz_utf8_uncased_haswell_mask_until_((size_t)window_length);
 
     int64_t position = 0;
     for (; position + 32 <= haystack_len; position += step) {
@@ -822,10 +816,10 @@ SZ_HELPER_INLINE int64_t index_fold_scan_avx2_(index_fold_fold_t fold, index_fol
 
         const __m256i folded = fold(text);
 
-        sz_u32_t candidates = (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(folded, probe_first));
-        candidates &= (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(folded, probe_second)) >> offset_second;
-        candidates &= (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(folded, probe_third)) >> offset_third;
-        candidates &= (sz_u32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(folded, probe_last)) >> offset_last;
+        uint32_t candidates = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(folded, probe_first));
+        candidates &= (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(folded, probe_second)) >> offset_second;
+        candidates &= (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(folded, probe_third)) >> offset_third;
+        candidates &= (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(folded, probe_last)) >> offset_last;
         candidates &= step_mask;
 
         for (; candidates; candidates &= candidates - 1) {
@@ -851,7 +845,7 @@ SZ_HELPER_INLINE int64_t index_fold_scan_avx2_(index_fold_fold_t fold, index_fol
             raw = _mm_and_si128(raw, window_keep);
 
             const __m256i folded_window = fold(_mm256_inserti128_si256(_mm256_setzero_si256(), raw, 0));
-            const sz_u32_t equal_mask = (sz_u32_t)_mm_movemask_epi8(
+            const uint32_t equal_mask = (uint32_t)_mm_movemask_epi8(
                 _mm_cmpeq_epi8(_mm256_castsi256_si128(folded_window), window));
             if ((equal_mask & window_mask) == window_mask)
                 return ((position + offset) << 2) | INDEX_FOLD_SCAN_CANDIDATE;
@@ -987,7 +981,7 @@ int64_t index_fold_scan_caseless_avx2(const unsigned char *haystack, int64_t hay
 
     for (int64_t position = 0;; position = position + 64 < last ? position + 64 : last) {
         __m256i found[2];
-        for (sz_size_t register_index = 0; register_index != 2; ++register_index) {
+        for (size_t register_index = 0; register_index != 2; ++register_index) {
             const int64_t at = position + 32 * (int64_t)register_index;
             found[register_index] = _mm256_and_si256(
                 _mm256_and_si256(
@@ -1003,8 +997,82 @@ int64_t index_fold_scan_caseless_avx2(const unsigned char *haystack, int64_t hay
             continue;
         }
 
-        const uint64_t candidates = (uint64_t)(sz_u32_t)_mm256_movemask_epi8(found[0]) |
-                                    (uint64_t)(sz_u32_t)_mm256_movemask_epi8(found[1]) << 32;
+        const uint64_t candidates = (uint64_t)(uint32_t)_mm256_movemask_epi8(found[0]) |
+                                    (uint64_t)(uint32_t)_mm256_movemask_epi8(found[1]) << 32;
+        return ((position + __builtin_ctzll(candidates)) << 2) | INDEX_FOLD_SCAN_CANDIDATE;
+    }
+
+    return ((haystack_len - reach) << 2) | INDEX_FOLD_SCAN_END;
+}
+
+/* The kernel for the bits of three bytes that a fold leaves alone. */
+
+/* maskedProbes of scan.go */
+typedef struct {
+    uint8_t offsets[3];
+    uint8_t bytes[3];
+    uint8_t masks[3];
+    uint8_t reach;
+} index_fold_masked_probes_t;
+
+_Static_assert(sizeof(index_fold_masked_probes_t) == 10, "the masked probes are not as scan.go has them");
+
+/*
+ * The kernel for a needle without a case, with a mask for each of the bytes:
+ * a position is a candidate if the haystack has the three there in the bits
+ * of their masks. Nothing is folded, the bits that differ between the cases
+ * of a character are the ones left out. There is no alarm: the bytes are of
+ * characters that all the characters equal to them have the bytes of, but
+ * for the bits left out. The steps and the end are the ones of the kernel
+ * for a needle without a case.
+ */
+// gocc: scanProbesAVX2(haystack string, probes *maskedProbes) int
+int64_t index_fold_scan_probes_avx2(const unsigned char *haystack, int64_t haystack_len,
+                                    const void *masked_probes)
+{
+    const index_fold_masked_probes_t *probes = (const index_fold_masked_probes_t *)masked_probes;
+    const int64_t reach = probes->reach;
+
+    const unsigned char *first_at = haystack + probes->offsets[0];
+    const unsigned char *second_at = haystack + probes->offsets[1];
+    const unsigned char *third_at = haystack + probes->offsets[2];
+
+    const __m256i first = _mm256_set1_epi8((char)probes->bytes[0]);
+    const __m256i second = _mm256_set1_epi8((char)probes->bytes[1]);
+    const __m256i third = _mm256_set1_epi8((char)probes->bytes[2]);
+
+    const __m256i first_mask = _mm256_set1_epi8((char)probes->masks[0]);
+    const __m256i second_mask = _mm256_set1_epi8((char)probes->masks[1]);
+    const __m256i third_mask = _mm256_set1_epi8((char)probes->masks[2]);
+
+    /* Where the last step is */
+    const int64_t last = haystack_len - reach - 64;
+    if (last < 0)
+        return INDEX_FOLD_SCAN_END;
+
+    for (int64_t position = 0;; position = position + 64 < last ? position + 64 : last) {
+        __m256i found[2];
+        for (size_t register_index = 0; register_index != 2; ++register_index) {
+            const int64_t at = position + 32 * (int64_t)register_index;
+            found[register_index] = _mm256_and_si256(
+                _mm256_and_si256(
+                    _mm256_cmpeq_epi8(
+                        _mm256_and_si256(_mm256_loadu_si256((const __m256i *)(first_at + at)), first_mask), first),
+                    _mm256_cmpeq_epi8(
+                        _mm256_and_si256(_mm256_loadu_si256((const __m256i *)(second_at + at)), second_mask), second)),
+                _mm256_cmpeq_epi8(
+                    _mm256_and_si256(_mm256_loadu_si256((const __m256i *)(third_at + at)), third_mask), third));
+        }
+
+        const __m256i any = _mm256_or_si256(found[0], found[1]);
+        if (_mm256_testz_si256(any, any)) {
+            if (position == last)
+                break;
+            continue;
+        }
+
+        const uint64_t candidates = (uint64_t)(uint32_t)_mm256_movemask_epi8(found[0]) |
+                                    (uint64_t)(uint32_t)_mm256_movemask_epi8(found[1]) << 32;
         return ((position + __builtin_ctzll(candidates)) << 2) | INDEX_FOLD_SCAN_CANDIDATE;
     }
 

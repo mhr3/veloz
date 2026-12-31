@@ -45,7 +45,8 @@ func benchWorkloads() []benchWorkload {
 	// needle the ASCII kernel takes, which has no alarm, and behind ones the
 	// alarm of which goes off in most chunks under the full folding, of the
 	// kernel of a script and of the ASCII one. Then text with the start of
-	// the needle all over it, and a short one.
+	// the needle all over it, one with the window of the needle far behind
+	// that start, and a short one.
 	german := strings.Repeat("Die Straße ist groß und weiß, der Fluß fließt außen am Haus vorbei. ", 60)
 	russian := strings.Repeat("Привет, приветливый привередливый приватный привод. ", 45)
 	return append(workloads,
@@ -57,6 +58,7 @@ func benchWorkloads() []benchWorkload {
 		benchWorkload{"Alarms_ASCII/Miss", german, "ISST"},
 		benchWorkload{"FalseStarts/Match", russian + "привет мир", "ПРИВЕТ МИР"},
 		benchWorkload{"FalseStarts/Miss", russian, "ПРИВЕТ МИР"},
+		benchWorkload{"FalseStarts_Deep/Miss", strings.Repeat("bcd", 1<<16), "bcddcd" + strings.Repeat("bcd", 1359) + "egmopqruvxz"},
 		benchWorkload{"Short/Match", german[:160] + "Fahrrad", "FAHRRAD"},
 		benchWorkload{"Short/Miss", german[:160], "FAHRRAD"},
 	)

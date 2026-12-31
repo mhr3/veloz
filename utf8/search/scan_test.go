@@ -378,3 +378,38 @@ func FuzzIndexKernels(f *testing.F) {
 		checkPattern(t, needle, text, haystack, text+needle)
 	})
 }
+
+// The search by the hash starts at a character, wherever the kernel was: a
+// needle of bytes that are no character is not in the bytes of one.
+func TestIndexHashedStart(t *testing.T) {
+	p := fullMatcher.CompileString("\x80\x80")
+	characters := strings.Repeat("\U00010000", 8)
+	haystack := characters + "\x80\x80"
+	for position := range len(characters) + 1 {
+		if start, end := p.indexHashed(haystack, position); start != len(characters) || end != len(haystack) {
+			t.Errorf("indexHashed from %d on = %d, %d, want %d, %d", position, start, end, len(characters), len(haystack))
+		}
+	}
+}
+
+// The start of the character a byte is in, with bytes that are in none.
+func TestCharStart(t *testing.T) {
+	for _, test := range []struct {
+		text string
+		want []int
+	}{
+		{"aé€\U00010000z", []int{0, 1, 1, 3, 3, 3, 6, 6, 6, 6, 10, 11}},
+		// A byte behind a character, and bytes with no first one in front
+		{"\U00010000\x80\x80", []int{0, 0, 0, 0, 4, 5, 6}},
+		{"\x80\x80\x80\x80\x80", []int{0, 1, 2, 3, 4, 5}},
+		// A character that is cut off is bytes of their own
+		{"\xe2\x82a\xf0\x90\x80", []int{0, 1, 2, 3, 4, 5, 6}},
+		{"é\x80\xc3", []int{0, 0, 2, 3, 4}},
+	} {
+		for at, want := range test.want {
+			if got := charStart(test.text, at); got != want {
+				t.Errorf("charStart(%q, %d) = %d, want %d", test.text, at, got, want)
+			}
+		}
+	}
+}
