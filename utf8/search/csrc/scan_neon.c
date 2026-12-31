@@ -27,13 +27,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-typedef uint8_t sz_u8_t;
-typedef uint32_t sz_u32_t;
-typedef size_t sz_size_t;
-
-#define SZ_HELPER_AUTO static inline __attribute__((always_inline, unused))
 #define SZ_HELPER_INLINE static inline __attribute__((always_inline, unused))
-#define sz_unused_(x) ((void)(x))
 
 /* needleWindow of scan.go */
 typedef struct {
@@ -71,13 +65,13 @@ _Static_assert(sizeof(index_fold_window_t) == 40, "the window is not as scan.go 
  *  the fold leaves them untouched. Same parity that the explicit range checks used to compute, but
  *  resolved in one `vqtbl4q_u8` per lead family. Verified against the serial reference in tests.
  */
-static sz_u8_t const sz_utf8_uncased_central_c4_deltas_lut_[64] = {
+static uint8_t const sz_utf8_uncased_central_c4_deltas_lut_[64] = {
     1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, // C4 80-8F: 'Ā'-'ď' even-parity pairs
     1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, // C4 90-9F
     1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, // C4 A0-AF
     0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, // C4 B0-BF: 'İ'/'ĸ'/'Ŀ' caseless or cross-block
 };
-static sz_u8_t const sz_utf8_uncased_central_c5_deltas_lut_[64] = {
+static uint8_t const sz_utf8_uncased_central_c5_deltas_lut_[64] = {
     0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, // C5 80-8F: odd head, 'ŉ' (C5 89) irregular -> 0
     1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, // C5 90-9F
     1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, // C5 A0-AF
@@ -90,7 +84,7 @@ static sz_u8_t const sz_utf8_uncased_central_c5_deltas_lut_[64] = {
  *  'Ά' (86) +0x26, 'Έ'-'Ί' (88-8A) +0x25, 'Ύ'/'Ώ' (8E-8F) −1, 'Α'-'Ο' (91-9F) +0x20,
  *  'Π'-'Ω' (A0-A9) and 'Ϊ'/'Ϋ' (AA-AB) −0x20. 'Ό' (8C) keeps its byte (lead-only change).
  */
-static sz_u8_t const sz_utf8_uncased_greek_ce_deltas_lut_[64] = {
+static uint8_t const sz_utf8_uncased_greek_ce_deltas_lut_[64] = {
     0,    0,    0,    0,    0,    0,    0x26, 0,
     0x25, 0x25, 0x25, 0,    0,    0,    0xFF, 0xFF, // CE 80-8F
     0,    0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20,
@@ -106,7 +100,7 @@ static sz_u8_t const sz_utf8_uncased_greek_ce_deltas_lut_[64] = {
  *  block: 'Ό' (8C), 'Ύ'/'Ώ' (8E-8F), 'Π'-'Ω' (A0-A9), 'Ϊ'/'Ϋ' (AA-AB). 'Α'-'Ο' (91-9F) stay
  *  under CE, so they do not promote. Propagated one lane back through `next_bytes` onto the lead.
  */
-static sz_u8_t const sz_utf8_uncased_greek_ce_promotes_lut_[64] = {
+static uint8_t const sz_utf8_uncased_greek_ce_promotes_lut_[64] = {
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, // CE 80-8F: 8C, 8E, 8F promote
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // CE 90-9F: stay under CE
     1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, // CE A0-AB: promote to CF
@@ -126,7 +120,7 @@ static const uint8_t index_fold_ascii_deltas[32] = {
  * what to add, as the ascii package has it. A byte that is not within 32 of
  * 0x40 is past the table, and the lookup has zero for it.
  */
-SZ_HELPER_AUTO uint8x16_t sz_utf8_fold_neon_ascii_(uint8x16_t source) {
+SZ_HELPER_INLINE uint8x16_t sz_utf8_fold_neon_ascii_(uint8x16_t source) {
     const uint8x16x2_t deltas = vld1q_u8_x2(index_fold_ascii_deltas);
     return vaddq_u8(source, vqtbl2q_u8(deltas, vsubq_u8(source, vdupq_n_u8(0x40))));
 }
@@ -141,16 +135,16 @@ SZ_HELPER_AUTO uint8x16_t sz_utf8_fold_neon_ascii_(uint8x16_t source) {
  *  yields exactly ONE bit per byte, so the probe filter's scalar shifts by runtime probe offsets
  *  port from the AVX2 driver unchanged.
  */
-SZ_HELPER_INLINE sz_u32_t sz_utf8_uncased_neon_movemask_u8x16x2_(uint8x16_t low_cmp_u8x16, uint8x16_t high_cmp_u8x16) {
+SZ_HELPER_INLINE uint32_t sz_utf8_uncased_neon_movemask_u8x16x2_(uint8x16_t low_cmp_u8x16, uint8x16_t high_cmp_u8x16) {
     // MSVC's ARM64 `uint8x16_t` is a `__n128` struct that rejects scalar brace-init, so load from `.rodata`.
-    static sz_u8_t const bit_weights[16] = {1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128};
+    static uint8_t const bit_weights[16] = {1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128};
     uint8x16_t const bit_weights_u8x16 = vld1q_u8(bit_weights);
     uint8x16_t low_bits_u8x16 = vandq_u8(low_cmp_u8x16, bit_weights_u8x16);
     uint8x16_t high_bits_u8x16 = vandq_u8(high_cmp_u8x16, bit_weights_u8x16);
-    sz_u32_t low_mask = (sz_u32_t)vaddv_u8(vget_low_u8(low_bits_u8x16)) |
-                        ((sz_u32_t)vaddv_u8(vget_high_u8(low_bits_u8x16)) << 8);
-    sz_u32_t high_mask = (sz_u32_t)vaddv_u8(vget_low_u8(high_bits_u8x16)) |
-                         ((sz_u32_t)vaddv_u8(vget_high_u8(high_bits_u8x16)) << 8);
+    uint32_t low_mask = (uint32_t)vaddv_u8(vget_low_u8(low_bits_u8x16)) |
+                        ((uint32_t)vaddv_u8(vget_high_u8(low_bits_u8x16)) << 8);
+    uint32_t high_mask = (uint32_t)vaddv_u8(vget_low_u8(high_bits_u8x16)) |
+                         ((uint32_t)vaddv_u8(vget_high_u8(high_bits_u8x16)) << 8);
     return low_mask | (high_mask << 16);
 }
 
@@ -159,8 +153,8 @@ SZ_HELPER_INLINE sz_u32_t sz_utf8_uncased_neon_movemask_u8x16x2_(uint8x16_t low_
  *      NEON has unsigned byte compares, so `(x − start) < length` is one wrap-around subtraction
  *      plus one `VCLT`: bytes below `start` wrap above `length` and drop out.
  */
-SZ_HELPER_INLINE uint8x16_t sz_utf8_uncased_neon_in_byte_range_u8x16_(uint8x16_t values_u8x16, sz_u8_t range_start,
-                                                                      sz_u8_t range_length) {
+SZ_HELPER_INLINE uint8x16_t sz_utf8_uncased_neon_in_byte_range_u8x16_(uint8x16_t values_u8x16, uint8_t range_start,
+                                                                      uint8_t range_length) {
     return vcltq_u8(vsubq_u8(values_u8x16, vdupq_n_u8(range_start)), vdupq_n_u8(range_length));
 }
 
@@ -196,15 +190,15 @@ SZ_HELPER_INLINE uint8x16x2_t sz_utf8_uncased_neon_next_bytes_u8x16x2_(uint8x16x
 }
 
 /** @brief First N bits set, defined for `n == 32` (where `(1u << n) − 1` is undefined). */
-SZ_HELPER_INLINE sz_u32_t sz_utf8_uncased_neon_mask_until_(sz_size_t n) {
-    return n >= 32 ? 0xFFFFFFFFu : ((sz_u32_t)1 << n) - 1;
+SZ_HELPER_INLINE uint32_t sz_utf8_uncased_neon_mask_until_(size_t n) {
+    return n >= 32 ? 0xFFFFFFFFu : ((uint32_t)1 << n) - 1;
 }
 
 /**
  *  @brief Fold a 32-byte chunk using ASCII case folding rules.
  *  @sa sz_utf8_uncased_rune_ascii_invariant_k
  */
-SZ_HELPER_AUTO uint8x16x2_t sz_utf8_uncased_search_neon_ascii_fold_u8x16x2_(uint8x16x2_t text_u8x16x2) {
+SZ_HELPER_INLINE uint8x16x2_t sz_utf8_uncased_search_neon_ascii_fold_u8x16x2_(uint8x16x2_t text_u8x16x2) {
     uint8x16x2_t result_u8x16x2;
     // Only fold bytes in range A-Z; the masked add stays branch-free across both registers
     result_u8x16x2.val[0] = sz_utf8_fold_neon_ascii_(text_u8x16x2.val[0]);
@@ -219,7 +213,7 @@ SZ_HELPER_AUTO uint8x16x2_t sz_utf8_uncased_search_neon_ascii_fold_u8x16x2_(uint
  * which counts under the full folding alone. `full_fold` is all ones under the
  * full folding and zero under the simple one.
  */
-SZ_HELPER_INLINE sz_u32_t index_fold_any_danger_(uint8x16_t danger, uint8x16_t full_danger, sz_u32_t full_fold) {
+SZ_HELPER_INLINE uint32_t index_fold_any_danger_(uint8x16_t danger, uint8x16_t full_danger, uint32_t full_fold) {
     /* A lane of `full_danger` becomes a one, the bit that is left out under the simple folding */
     return vmaxvq_u8(vorrq_u8(danger, vshrq_n_u8(full_danger, 7))) & (0xFE | full_fold);
 }
@@ -242,13 +236,13 @@ SZ_HELPER_INLINE uint8x16x2_t sz_utf8_uncased_search_neon_western_europe_fold_u8
     //    registers are there before they are shifted. Under the simple folding the alarm does
     //    not go off for a 'ß', so the fold of one has to be whole.
     uint8x16x2_t is_eszett_second_u8x16x2;
-    for (sz_size_t register_index = 0; register_index != 2; ++register_index)
+    for (size_t register_index = 0; register_index != 2; ++register_index)
         is_eszett_second_u8x16x2.val[register_index] =
             vandq_u8(vceqq_u8(previous_bytes_u8x16x2.val[register_index], vdupq_n_u8(0xC3)),
                      vceqq_u8(text_u8x16x2.val[register_index], vdupq_n_u8(0x9F)));
     uint8x16x2_t is_eszett_lead_u8x16x2 = sz_utf8_uncased_neon_next_bytes_u8x16x2_(is_eszett_second_u8x16x2);
 
-    for (sz_size_t register_index = 0; register_index != 2; ++register_index) {
+    for (size_t register_index = 0; register_index != 2; ++register_index) {
         uint8x16_t text_u8x16 = text_u8x16x2.val[register_index];
         uint8x16_t previous_bytes_u8x16 = previous_bytes_u8x16x2.val[register_index];
         uint8x16_t result_u8x16 = result_u8x16x2.val[register_index];
@@ -288,8 +282,8 @@ SZ_HELPER_INLINE uint8x16x2_t sz_utf8_uncased_search_neon_western_europe_fold_u8
  *  the next (overlapping) chunk.
  */
 /* For `full_fold`, see index_fold_any_danger_ */
-SZ_HELPER_INLINE sz_u32_t sz_utf8_uncased_search_neon_western_europe_alarm_u8x16x2_(uint8x16x2_t text_u8x16x2,
-                                                                                      sz_u32_t full_fold) {
+SZ_HELPER_INLINE uint32_t sz_utf8_uncased_search_neon_western_europe_alarm_u8x16x2_(uint8x16x2_t text_u8x16x2,
+                                                                                      uint32_t full_fold) {
     // The driver only tests the danger mask for non-emptiness, so the whole alarm stays in the
     // byte-mask domain: every pattern is anchored at its SECOND byte, with the lead read from the
     // `previous` view and the third byte from the `next` view. AVX2's `movemask <</>> 1` predecessor
@@ -300,7 +294,7 @@ SZ_HELPER_INLINE sz_u32_t sz_utf8_uncased_search_neon_western_europe_alarm_u8x16
 
     uint8x16_t any_danger_u8x16 = vdupq_n_u8(0);
     uint8x16_t any_full_danger_u8x16 = vdupq_n_u8(0);
-    for (sz_size_t register_index = 0; register_index != 2; ++register_index) {
+    for (size_t register_index = 0; register_index != 2; ++register_index) {
         uint8x16_t text_u8x16 = text_u8x16x2.val[register_index];
         uint8x16_t previous_u8x16 = previous_u8x16x2.val[register_index];
         uint8x16_t next_u8x16 = next_u8x16x2.val[register_index];
@@ -348,7 +342,7 @@ SZ_HELPER_INLINE uint8x16x2_t sz_utf8_uncased_search_neon_central_europe_fold_u8
     uint8x16x4_t const c4_deltas_lut_u8x16x4 = vld1q_u8_x4(sz_utf8_uncased_central_c4_deltas_lut_);
     uint8x16x4_t const c5_deltas_lut_u8x16x4 = vld1q_u8_x4(sz_utf8_uncased_central_c5_deltas_lut_);
 
-    for (sz_size_t register_index = 0; register_index != 2; ++register_index) {
+    for (size_t register_index = 0; register_index != 2; ++register_index) {
         uint8x16_t text_u8x16 = text_u8x16x2.val[register_index];
         uint8x16_t previous_bytes_u8x16 = previous_bytes_u8x16x2.val[register_index];
         uint8x16_t result_u8x16 = result_u8x16x2.val[register_index];
@@ -390,8 +384,8 @@ SZ_HELPER_INLINE uint8x16x2_t sz_utf8_uncased_search_neon_central_europe_fold_u8
  *  - EF AC 80-86: Latin ligatures 'ﬀ'-'ﬆ' → ASCII pairs/triples
  */
 /* For `full_fold`, see index_fold_any_danger_ */
-SZ_HELPER_INLINE sz_u32_t sz_utf8_uncased_search_neon_central_europe_alarm_u8x16x2_(uint8x16x2_t text_u8x16x2,
-                                                                                      sz_u32_t full_fold) {
+SZ_HELPER_INLINE uint32_t sz_utf8_uncased_search_neon_central_europe_alarm_u8x16x2_(uint8x16x2_t text_u8x16x2,
+                                                                                      uint32_t full_fold) {
     // Byte-mask danger detection anchored at the second byte; the lead comes from the `previous`
     // view. All pairs are two-byte, so no `next` lookup is needed, and one `vmaxvq_u8` gates the
     // driver's danger branch in place of seven per-value movemasks.
@@ -399,7 +393,7 @@ SZ_HELPER_INLINE sz_u32_t sz_utf8_uncased_search_neon_central_europe_alarm_u8x16
 
     uint8x16_t any_danger_u8x16 = vdupq_n_u8(0);
     uint8x16_t any_full_danger_u8x16 = vdupq_n_u8(0);
-    for (sz_size_t register_index = 0; register_index != 2; ++register_index) {
+    for (size_t register_index = 0; register_index != 2; ++register_index) {
         uint8x16_t text_u8x16 = text_u8x16x2.val[register_index];
         uint8x16_t previous_u8x16 = previous_u8x16x2.val[register_index];
         uint8x16_t is_after_c4_u8x16 = vceqq_u8(previous_u8x16, vdupq_n_u8(0xC4));
@@ -443,10 +437,10 @@ SZ_HELPER_INLINE uint8x16x2_t sz_utf8_uncased_search_neon_cyrillic_fold_u8x16x2_
     uint8x16x2_t next_bytes_u8x16x2 = sz_utf8_uncased_neon_next_bytes_u8x16x2_(text_u8x16x2);
 
     // Second-byte offsets keyed by the high nibble: 8 → +0x10, 9 → +0x20, A → −0x20 (0xE0)
-    static sz_u8_t const cyrillic_offset_lut[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0x10, 0x20, 0xE0, 0, 0, 0, 0, 0};
+    static uint8_t const cyrillic_offset_lut[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0x10, 0x20, 0xE0, 0, 0, 0, 0, 0};
     uint8x16_t const cyrillic_offset_lut_u8x16 = vld1q_u8(cyrillic_offset_lut);
 
-    for (sz_size_t register_index = 0; register_index != 2; ++register_index) {
+    for (size_t register_index = 0; register_index != 2; ++register_index) {
         uint8x16_t text_u8x16 = text_u8x16x2.val[register_index];
         uint8x16_t previous_bytes_u8x16 = previous_bytes_u8x16x2.val[register_index];
         uint8x16_t next_bytes_u8x16 = next_bytes_u8x16x2.val[register_index];
@@ -480,9 +474,9 @@ SZ_HELPER_INLINE uint8x16x2_t sz_utf8_uncased_search_neon_cyrillic_fold_u8x16x2_
  *  absent from virtually all real Cyrillic text, so the third-byte refinement hides behind
  *  a branch and the hot path is two compares.
  */
-SZ_HELPER_INLINE sz_u32_t sz_utf8_uncased_search_neon_cyrillic_alarm_u8x16x2_(uint8x16x2_t text_u8x16x2,
-                                                                                sz_u32_t load_mask) {
-    sz_unused_(load_mask); // Present for the shared `sz_utf8_uncased_alarm_u8x16x2_t` signature
+SZ_HELPER_INLINE uint32_t sz_utf8_uncased_search_neon_cyrillic_alarm_u8x16x2_(uint8x16x2_t text_u8x16x2,
+                                                                                uint32_t load_mask) {
+    (void)load_mask; // Present for the shared `index_fold_alarm_t` signature
 
     // E1 B2 is dangerous only when the third (next) byte folds, i.e. lands in 80-88. Anchored at the
     // B2 second byte: lead from `previous`, third from `next`, gated by one `vmaxvq_u8`.
@@ -490,7 +484,7 @@ SZ_HELPER_INLINE sz_u32_t sz_utf8_uncased_search_neon_cyrillic_alarm_u8x16x2_(ui
     uint8x16x2_t next_u8x16x2 = sz_utf8_uncased_neon_next_bytes_u8x16x2_(text_u8x16x2);
 
     uint8x16_t any_danger_u8x16 = vdupq_n_u8(0);
-    for (sz_size_t register_index = 0; register_index != 2; ++register_index) {
+    for (size_t register_index = 0; register_index != 2; ++register_index) {
         uint8x16_t danger_u8x16 = vandq_u8(
             vandq_u8(vceqq_u8(text_u8x16x2.val[register_index], vdupq_n_u8(0xB2)),
                      vceqq_u8(previous_u8x16x2.val[register_index], vdupq_n_u8(0xE1))),
@@ -522,7 +516,7 @@ SZ_HELPER_INLINE uint8x16x2_t sz_utf8_uncased_search_neon_armenian_fold_u8x16x2_
     // first, then a single 32-byte `next_bytes` carries the high register's lane 0 to lane 15.
     uint8x16x2_t is_minus_10_u8x16x2;
     uint8x16x2_t is_d5_low_u8x16x2;
-    for (sz_size_t register_index = 0; register_index != 2; ++register_index) {
+    for (size_t register_index = 0; register_index != 2; ++register_index) {
         uint8x16_t text_u8x16 = text_u8x16x2.val[register_index];
         uint8x16_t previous_bytes_u8x16 = previous_bytes_u8x16x2.val[register_index];
         uint8x16_t is_after_d4_u8x16 = vceqq_u8(previous_bytes_u8x16, vdupq_n_u8(0xD4));
@@ -541,7 +535,7 @@ SZ_HELPER_INLINE uint8x16x2_t sz_utf8_uncased_search_neon_armenian_fold_u8x16x2_
     }
 
     uint8x16x2_t lead_plus_one_u8x16x2 = sz_utf8_uncased_neon_next_bytes_u8x16x2_(is_minus_10_u8x16x2);
-    for (sz_size_t register_index = 0; register_index != 2; ++register_index) {
+    for (size_t register_index = 0; register_index != 2; ++register_index) {
         // Disjoint positions merge into ONE offset vector and a single add
         uint8x16_t offsets_u8x16 = vandq_u8(is_minus_10_u8x16x2.val[register_index], vdupq_n_u8(0xF0));
         offsets_u8x16 = vorrq_u8(offsets_u8x16, vandq_u8(is_d5_low_u8x16x2.val[register_index], vdupq_n_u8(0x30)));
@@ -563,14 +557,14 @@ SZ_HELPER_INLINE uint8x16x2_t sz_utf8_uncased_search_neon_armenian_fold_u8x16x2_
  *  haystacks, so the coarser test costs nothing in practice.
  */
 /* For `full_fold`, see index_fold_any_danger_ */
-SZ_HELPER_INLINE sz_u32_t sz_utf8_uncased_search_neon_armenian_alarm_u8x16x2_(uint8x16x2_t text_u8x16x2,
-                                                                                sz_u32_t full_fold) {
+SZ_HELPER_INLINE uint32_t sz_utf8_uncased_search_neon_armenian_alarm_u8x16x2_(uint8x16x2_t text_u8x16x2,
+                                                                                uint32_t full_fold) {
     // Two two-byte pairs anchored at their second byte; lead from `previous`, gated by `vmaxvq_u8`.
     uint8x16x2_t previous_u8x16x2 = sz_utf8_uncased_neon_previous_bytes_u8x16x2_(text_u8x16x2);
 
     uint8x16_t any_danger_u8x16 = vdupq_n_u8(0);
     uint8x16_t any_full_danger_u8x16 = vdupq_n_u8(0);
-    for (sz_size_t register_index = 0; register_index != 2; ++register_index) {
+    for (size_t register_index = 0; register_index != 2; ++register_index) {
         uint8x16_t text_u8x16 = text_u8x16x2.val[register_index];
         uint8x16_t previous_u8x16 = previous_u8x16x2.val[register_index];
         // Ech-Yiwn (D6 87), under the full folding alone: under the simple one no other
@@ -617,7 +611,7 @@ SZ_HELPER_INLINE uint8x16x2_t sz_utf8_uncased_search_neon_greek_fold_u8x16x2_(ui
     uint8x16x2_t micro_seconds_u8x16x2;   // C2 → CE (+0x0C) micro-sign second flags, pre-shift
     uint8x16x2_t partial_offsets_u8x16x2; // every delta that does NOT need a cross-boundary shift
 
-    for (sz_size_t register_index = 0; register_index != 2; ++register_index) {
+    for (size_t register_index = 0; register_index != 2; ++register_index) {
         uint8x16_t text_u8x16 = text_u8x16x2.val[register_index];
         uint8x16_t previous_bytes_u8x16 = previous_bytes_u8x16x2.val[register_index];
         uint8x16_t is_after_ce_u8x16 = vceqq_u8(previous_bytes_u8x16, vdupq_n_u8(0xCE));
@@ -648,7 +642,7 @@ SZ_HELPER_INLINE uint8x16x2_t sz_utf8_uncased_search_neon_greek_fold_u8x16x2_(ui
     // Propagate the lead rewrites back from the second-byte flags across the internal boundary
     uint8x16x2_t promote_lead_u8x16x2 = sz_utf8_uncased_neon_next_bytes_u8x16x2_(promote_seconds_u8x16x2);
     uint8x16x2_t micro_lead_u8x16x2 = sz_utf8_uncased_neon_next_bytes_u8x16x2_(micro_seconds_u8x16x2);
-    for (sz_size_t register_index = 0; register_index != 2; ++register_index) {
+    for (size_t register_index = 0; register_index != 2; ++register_index) {
         uint8x16_t offsets_u8x16 = partial_offsets_u8x16x2.val[register_index];
         offsets_u8x16 = vorrq_u8(offsets_u8x16, vandq_u8(promote_lead_u8x16x2.val[register_index], vdupq_n_u8(0x01)));
         offsets_u8x16 = vorrq_u8(offsets_u8x16, vandq_u8(micro_lead_u8x16x2.val[register_index], vdupq_n_u8(0x0C)));
@@ -672,16 +666,16 @@ SZ_HELPER_INLINE uint8x16x2_t sz_utf8_uncased_search_neon_greek_fold_u8x16x2_(ui
  *  never fire - but when they do, the driver's step−2 retreat keeps a 3-byte danger
  *  sequence straddling the chunk edge fully visible in the next chunk.
  */
-SZ_HELPER_INLINE sz_u32_t sz_utf8_uncased_search_neon_greek_alarm_u8x16x2_(uint8x16x2_t text_u8x16x2,
-                                                                             sz_u32_t load_mask) {
-    sz_unused_(load_mask); // Present for the shared `sz_utf8_uncased_alarm_u8x16x2_t` signature
+SZ_HELPER_INLINE uint32_t sz_utf8_uncased_search_neon_greek_alarm_u8x16x2_(uint8x16x2_t text_u8x16x2,
+                                                                             uint32_t load_mask) {
+    (void)load_mask; // Present for the shared `index_fold_alarm_t` signature
 
     // Pair danger anchored at the second byte (lead from `previous`); the polytonic & archaic leads
     // E1/CD are blanket hazards flagged at their own lane. One `vmaxvq_u8` gates the danger branch.
     uint8x16x2_t previous_u8x16x2 = sz_utf8_uncased_neon_previous_bytes_u8x16x2_(text_u8x16x2);
 
     uint8x16_t any_danger_u8x16 = vdupq_n_u8(0);
-    for (sz_size_t register_index = 0; register_index != 2; ++register_index) {
+    for (size_t register_index = 0; register_index != 2; ++register_index) {
         uint8x16_t text_u8x16 = text_u8x16x2.val[register_index];
         uint8x16_t previous_u8x16 = previous_u8x16x2.val[register_index];
 
@@ -733,7 +727,7 @@ SZ_HELPER_INLINE uint8x16x2_t sz_utf8_uncased_search_neon_vietnamese_fold_u8x16x
     uint8x16x2_t previous_bytes_u8x16x2 = sz_utf8_uncased_neon_previous_bytes_u8x16x2_(text_u8x16x2);
     uint8x16x2_t previous2_bytes_u8x16x2 = sz_utf8_uncased_neon_previous_bytes_u8x16x2_(previous_bytes_u8x16x2);
 
-    for (sz_size_t register_index = 0; register_index != 2; ++register_index) {
+    for (size_t register_index = 0; register_index != 2; ++register_index) {
         uint8x16_t text_u8x16 = text_u8x16x2.val[register_index];
         uint8x16_t previous_bytes_u8x16 = previous_bytes_u8x16x2.val[register_index];
         uint8x16_t previous2_bytes_u8x16 = previous2_bytes_u8x16x2.val[register_index];
@@ -808,8 +802,8 @@ SZ_HELPER_INLINE uint8x16x2_t sz_utf8_uncased_search_neon_vietnamese_fold_u8x16x
  *  reference bit-for-bit.
  */
 /* For `full_fold`, see index_fold_any_danger_ */
-SZ_HELPER_INLINE sz_u32_t sz_utf8_uncased_search_neon_vietnamese_alarm_u8x16x2_(uint8x16x2_t text_u8x16x2,
-                                                                                  sz_u32_t full_fold) {
+SZ_HELPER_INLINE uint32_t sz_utf8_uncased_search_neon_vietnamese_alarm_u8x16x2_(uint8x16x2_t text_u8x16x2,
+                                                                                  uint32_t full_fold) {
     // All hazards anchored at their second byte: lead from `previous`, the E1 BA expanding third
     // byte from `next`. The dense-E1 early exit is unnecessary now that the per-value movemasks are
     // gone - the whole alarm is a handful of `vceqq`/`vand` ops gated by one `vmaxvq_u8`.
@@ -818,7 +812,7 @@ SZ_HELPER_INLINE sz_u32_t sz_utf8_uncased_search_neon_vietnamese_alarm_u8x16x2_(
 
     uint8x16_t any_danger_u8x16 = vdupq_n_u8(0);
     uint8x16_t any_full_danger_u8x16 = vdupq_n_u8(0);
-    for (sz_size_t register_index = 0; register_index != 2; ++register_index) {
+    for (size_t register_index = 0; register_index != 2; ++register_index) {
         uint8x16_t text_u8x16 = text_u8x16x2.val[register_index];
         uint8x16_t previous_u8x16 = previous_u8x16x2.val[register_index];
         uint8x16_t next_u8x16 = next_u8x16x2.val[register_index];
@@ -861,9 +855,9 @@ SZ_HELPER_INLINE sz_u32_t sz_utf8_uncased_search_neon_vietnamese_alarm_u8x16x2_(
  *  [A0, E5], so tail chunks stay safe-negative. The result is shifted back to the
  *  SEQUENCE-START positions, mirroring the reference bit-for-bit.
  */
-SZ_HELPER_INLINE sz_u32_t sz_utf8_uncased_search_neon_georgian_alarm_u8x16x2_(uint8x16x2_t text_u8x16x2,
-                                                                                sz_u32_t load_mask) {
-    sz_unused_(load_mask); // Padded loads zero absent bytes, so range compares are safe-negative
+SZ_HELPER_INLINE uint32_t sz_utf8_uncased_search_neon_georgian_alarm_u8x16x2_(uint8x16x2_t text_u8x16x2,
+                                                                                uint32_t load_mask) {
+    (void)load_mask; // Padded loads zero absent bytes, so range compares are safe-negative
 
     // E1 B2 = Mtavruli; E1 82 refines on the A0-E5 third (next) byte for Asomtavruli; E2 B4 =
     // Nuskhuri. Anchored at the second byte (lead from `previous`), gated by one `vmaxvq_u8`.
@@ -871,7 +865,7 @@ SZ_HELPER_INLINE sz_u32_t sz_utf8_uncased_search_neon_georgian_alarm_u8x16x2_(ui
     uint8x16x2_t next_u8x16x2 = sz_utf8_uncased_neon_next_bytes_u8x16x2_(text_u8x16x2);
 
     uint8x16_t any_danger_u8x16 = vdupq_n_u8(0);
-    for (sz_size_t register_index = 0; register_index != 2; ++register_index) {
+    for (size_t register_index = 0; register_index != 2; ++register_index) {
         uint8x16_t text_u8x16 = text_u8x16x2.val[register_index];
         uint8x16_t previous_u8x16 = previous_u8x16x2.val[register_index];
         uint8x16_t next_u8x16 = next_u8x16x2.val[register_index];
@@ -943,7 +937,7 @@ SZ_HELPER_INLINE uint8x16_t index_fold_ascii_alarm_bits_(uint8x16_t bytes, const
                     vqtbl1q_u8(vld1q_u8(tables[1]), vandq_u8(bytes, vdupq_n_u8(0x0F))));
 }
 
-SZ_HELPER_INLINE sz_u32_t index_fold_ascii_alarm_neon_(uint8x16x2_t text, sz_u32_t alarms) {
+SZ_HELPER_INLINE uint32_t index_fold_ascii_alarm_neon_(uint8x16x2_t text, uint32_t alarms) {
     /* None of the characters is ASCII, and most chunks of a text in the Latin alphabet are */
     if (vmaxvq_u8(vorrq_u8(text.val[0], text.val[1])) < 0x80)
         return 0;
@@ -951,7 +945,7 @@ SZ_HELPER_INLINE sz_u32_t index_fold_ascii_alarm_neon_(uint8x16x2_t text, sz_u32
     /* Nor has a text in most other alphabets the first byte of one that counts */
     const uint8x16_t counted = vdupq_n_u8((uint8_t)alarms);
     uint8x16x2_t first;
-    for (sz_size_t register_index = 0; register_index != 2; ++register_index)
+    for (size_t register_index = 0; register_index != 2; ++register_index)
         first.val[register_index] = vandq_u8(
             index_fold_ascii_alarm_bits_(text.val[register_index], index_fold_ascii_alarm_first), counted);
     if (vmaxvq_u8(vorrq_u8(first.val[0], first.val[1])) == 0)
@@ -961,7 +955,7 @@ SZ_HELPER_INLINE sz_u32_t index_fold_ascii_alarm_neon_(uint8x16x2_t text, sz_u32
     const uint8x16x2_t previous = sz_utf8_uncased_neon_previous_bytes_u8x16x2_(first);
     const uint8x16x2_t next = sz_utf8_uncased_neon_next_bytes_u8x16x2_(text);
     uint8x16_t danger = vdupq_n_u8(0);
-    for (sz_size_t register_index = 0; register_index != 2; ++register_index) {
+    for (size_t register_index = 0; register_index != 2; ++register_index) {
         uint8x16_t bits = vandq_u8(
             previous.val[register_index],
             index_fold_ascii_alarm_bits_(text.val[register_index], index_fold_ascii_alarm_second));
@@ -974,7 +968,7 @@ SZ_HELPER_INLINE sz_u32_t index_fold_ascii_alarm_neon_(uint8x16x2_t text, sz_u32
 /* The scan loop, and the kernels made of it. */
 
 typedef uint8x16x2_t (*index_fold_fold_t)(uint8x16x2_t text);
-typedef sz_u32_t (*index_fold_alarm_t)(uint8x16x2_t text, sz_u32_t full_fold);
+typedef uint32_t (*index_fold_alarm_t)(uint8x16x2_t text, uint32_t full_fold);
 
 static const uint8_t index_fold_lanes[32] = {0,  1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 11, 12, 13, 14, 15,
                                              16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31};
@@ -996,8 +990,8 @@ SZ_HELPER_INLINE int64_t index_fold_scan_neon_(index_fold_fold_t fold, index_fol
     const index_fold_window_t *needle = (const index_fold_window_t *)needle_window;
     const int64_t window_length = needle->folded_length;
     const int64_t step = 33 - window_length - (alarm ? 2 : 0);
-    const sz_u32_t step_mask = sz_utf8_uncased_neon_mask_until_((sz_size_t)step);
-    const sz_u32_t alarms = needle->alarms;
+    const uint32_t step_mask = sz_utf8_uncased_neon_mask_until_((size_t)step);
+    const uint32_t alarms = needle->alarms;
 
     const uint8x16_t lanes_low = vld1q_u8(index_fold_lanes);
     const uint8x16_t lanes_high = vld1q_u8(index_fold_lanes + 16);
@@ -1037,7 +1031,7 @@ SZ_HELPER_INLINE int64_t index_fold_scan_neon_(index_fold_fold_t fold, index_fol
         if (vmaxvq_u32(vreinterpretq_u32_u8(vorrq_u8(low, high))) == 0)
             continue;
 
-        sz_u32_t candidates = sz_utf8_uncased_neon_movemask_u8x16x2_(low, high) & step_mask;
+        uint32_t candidates = sz_utf8_uncased_neon_movemask_u8x16x2_(low, high) & step_mask;
         for (; candidates; candidates &= candidates - 1) {
             const int64_t offset = __builtin_ctz(candidates);
 
@@ -1186,7 +1180,7 @@ int64_t index_fold_scan_caseless_neon(const unsigned char *haystack, int64_t hay
 
     for (int64_t position = 0;; position = position + 64 < last ? position + 64 : last) {
         uint8x16_t found[4];
-        for (sz_size_t register_index = 0; register_index != 4; ++register_index) {
+        for (size_t register_index = 0; register_index != 4; ++register_index) {
             const int64_t at = position + 16 * (int64_t)register_index;
             found[register_index] = vandq_u8(
                 vandq_u8(vceqq_u8(vld1q_u8(first_at + at), first), vceqq_u8(vld1q_u8(second_at + at), second)),
@@ -1255,7 +1249,7 @@ int64_t index_fold_scan_probes_neon(const unsigned char *haystack, int64_t hayst
 
     for (int64_t position = 0;; position = position + 64 < last ? position + 64 : last) {
         uint8x16_t found[4];
-        for (sz_size_t register_index = 0; register_index != 4; ++register_index) {
+        for (size_t register_index = 0; register_index != 4; ++register_index) {
             const int64_t at = position + 16 * (int64_t)register_index;
             found[register_index] = vandq_u8(
                 vandq_u8(vceqq_u8(vandq_u8(vld1q_u8(first_at + at), first_mask), first),
