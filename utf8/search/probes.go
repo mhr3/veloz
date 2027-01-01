@@ -141,10 +141,13 @@ func stabilityOf(simple bool) *stability {
 }
 
 // pickStableProbes picks what the probe kernel looks for under a folding:
-// the run of stable runes of the needle that tells the most of where the
-// needle is, and three bytes of it. anchor is where the run starts in the
-// needle. There is none for a needle that is not valid UTF-8, and for one
-// without a run that is worth a search.
+// the run of stable runes of the needle that has the most bytes, the first
+// of them if there are more, and three bytes of it, from its start to its
+// end. A text has parts of a needle more often than all of it, and the
+// further apart the three are, the more of the needle a place has that has
+// them. anchor is where the run starts in the needle. There is none for a
+// needle that is not valid UTF-8, and for one without a run that is worth a
+// search.
 func pickStableProbes(needle string, simple bool) (probes maskedProbes, anchor int, ok bool) {
 	stable := stabilityOf(simple)
 	masks, expansions := stable.masks, stable.expansions
@@ -175,7 +178,7 @@ func pickStableProbes(needle string, simple bool) (probes maskedProbes, anchor i
 	// The rune the needle goes on with, if it has more of them, is not known:
 	// it counts as any rune, as the end of the needle does
 
-	bestWorth := 0
+	longest := 0
 	for i := 0; i < count; {
 		// The bytes of the run that starts here, and their masks
 		var text, mask [probeBytes + stdutf8.UTFMax]byte
@@ -202,15 +205,15 @@ func pickStableProbes(needle string, simple bool) (probes maskedProbes, anchor i
 		}
 		length = min(length, probeBytes)
 
-		if picked, worth := pickMasked(text[:length], mask[:length]); worth > bestWorth {
-			probes, anchor, bestWorth = picked, int(offsets[start]), worth
-		}
-		// No run behind it is worth more
-		if bestWorth == maxProbeWorth {
-			break
+		// The three bytes of a longer run are further apart, and a place that
+		// has them has more of the needle around it
+		if length > longest {
+			if picked, worth := pickMasked(text[:length], mask[:length]); worth >= minProbeWorth {
+				probes, anchor, longest = picked, int(offsets[start]), length
+			}
 		}
 	}
-	return probes, anchor, bestWorth >= minProbeWorth
+	return probes, anchor, longest != 0
 }
 
 // coverable reports whether a character that folds to more runes than one
