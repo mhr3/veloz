@@ -148,6 +148,47 @@ func foldByte(b byte) foldedRunes {
 	return foldedRunes(b) + 1
 }
 
+// twoBytes returns the character that two bytes are, if they are one.
+func twoBytes(lead, second byte) (rune, bool) {
+	return rune(lead&0x1F)<<6 | rune(second&0x3F), isLeadOfTwo(lead) && second&0xC0 == 0x80
+}
+
+// isLeadOfTwo reports whether a byte is the first of a character of two.
+func isLeadOfTwo(b byte) bool {
+	return b-0xC2 < 0xE0-0xC2
+}
+
+// isEqualASCII reports whether two bytes are ASCII characters that are equal
+// under a folding.
+func isEqualASCII(x, y byte) bool {
+	return x|y < stdutf8.RuneSelf && foldByte(x) == foldByte(y)
+}
+
+// equalPrefix returns how many bytes two texts start with that are equal
+// under the folding one character for one: two ASCII characters, or two
+// characters of two bytes, which is most of the text of the scripts that have
+// cases. They are compared in one loop, without the runes of each fold one by
+// one, and the comparison of runes has what is left.
+func (pages *foldPages) equalPrefix(a, b string) int {
+	n := 0
+	for n < len(a) && n < len(b) {
+		if isEqualASCII(a[n], b[n]) {
+			n++
+			continue
+		}
+		if n+1 >= len(a) || n+1 >= len(b) {
+			break
+		}
+		r, one := twoBytes(a[n], a[n+1])
+		s, other := twoBytes(b[n], b[n+1])
+		if !one || !other || r != s && pages.rune(r) != pages.rune(s) {
+			break
+		}
+		n += 2
+	}
+	return n
+}
+
 // equalFold reports whether two texts fold to the same runes.
 func equalFold(fold *foldPages, a, b string) bool {
 	var left, right foldedRunes
@@ -187,6 +228,19 @@ func matchForward(fold *foldPages, needle, text string, ahead foldedRunes) (int,
 	length := len(text)
 
 	for {
+		// Whole characters are left on both sides
+		if want == 0 && ahead == 0 && len(needle) != 0 && len(text) != 0 {
+			x, y := needle[0], text[0]
+			if x|y < stdutf8.RuneSelf && foldByte(x) != foldByte(y) {
+				return length - len(text) + 1, false
+			}
+			// The first two are of the ones equalPrefix compares: it is not
+			// called for nothing
+			if x|y < stdutf8.RuneSelf || isLeadOfTwo(x) && isLeadOfTwo(y) {
+				equal := fold.equalPrefix(needle, text)
+				needle, text = needle[equal:], text[equal:]
+			}
+		}
 		if want == 0 {
 			if len(needle) == 0 {
 				return length - len(text), true

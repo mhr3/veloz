@@ -404,12 +404,29 @@ func (p *Pattern) probesEnd(haystack string, at int) (start, end int) {
 // and where it ends, or how many bytes it compared to find that there is
 // none.
 func (p *Pattern) verifyRun(haystack string, at int) (start, end, compared int, ok bool) {
+	if start = at - len(p.runHead); sameBytes(haystack, p.needle, start) {
+		return start, start + len(p.needle), 0, true
+	}
 	length, ok := matchForward(p.fold, p.fromRun, haystack[at:], 0)
 	if !ok {
 		return 0, 0, length, false
 	}
 	before, ok := matchBackward(p.fold, p.runHead, haystack[:at], 0)
 	return at - before, at + length, length + before, ok
+}
+
+// sameBytes reports whether a haystack has a needle at a place byte for
+// byte, but for the case of its ASCII letters. That is a match under both
+// foldings, and most matches are that: it takes one comparison of the bytes
+// to find, where the folds take one of each rune. The needle is valid UTF-8,
+// so a character of the haystack starts at the place and one ends where the
+// match does. The last byte is looked at first: a match in another case of a
+// script that is not ASCII does not have it, and is not compared for nothing.
+func sameBytes(haystack, needle string, start int) bool {
+	end := start + len(needle)
+	return start >= 0 && end <= len(haystack) &&
+		foldByte(haystack[end-1]) == foldByte(needle[len(needle)-1]) &&
+		ascii.EqualFoldString(haystack[start:end], needle)
 }
 
 // indexCaseless is the search for a needle without a case, which is in the
@@ -660,6 +677,28 @@ func (c *compiled) searchZone(haystack string, from, to int) (start, end, compar
 	}
 }
 
+// equalSuffix is equalPrefix for what two texts end with.
+func (pages *foldPages) equalSuffix(a, b string) int {
+	n := 0
+	for n < len(a) && n < len(b) {
+		x, y := a[len(a)-1-n], b[len(b)-1-n]
+		if isEqualASCII(x, y) {
+			n++
+			continue
+		}
+		if n+1 >= len(a) || n+1 >= len(b) {
+			break
+		}
+		r, one := twoBytes(a[len(a)-2-n], x)
+		s, other := twoBytes(b[len(b)-2-n], y)
+		if !one || !other || r != s && pages.rune(r) != pages.rune(s) {
+			break
+		}
+		n += 2
+	}
+	return n
+}
+
 // matchBackward reports whether the folded text ends with the
 // folded needle, and how many bytes of the text the match takes: the whole of
 // a character that it has runes of. before are folded runes the text has
@@ -671,6 +710,20 @@ func matchBackward(fold *foldPages, needle, text string, before foldedRunes) (in
 	end := len(text)
 
 	for {
+		// Whole characters are left on both sides
+		if want == 0 && before == 0 && len(needle) != 0 && end != 0 {
+			x, y := needle[len(needle)-1], text[end-1]
+			if x|y < stdutf8.RuneSelf && foldByte(x) != foldByte(y) {
+				return len(text) - end + 1, false
+			}
+			// The last two can be of the ones equalSuffix compares: a
+			// character of three bytes ends as one of two does
+			if x|y < stdutf8.RuneSelf || x&y >= stdutf8.RuneSelf {
+				equal := fold.equalSuffix(needle, text[:end])
+				needle = needle[:len(needle)-equal]
+				end -= equal
+			}
+		}
 		if want == 0 {
 			if len(needle) == 0 {
 				return len(text) - end, true

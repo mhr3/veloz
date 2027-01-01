@@ -10,7 +10,7 @@ type benchWorkload struct {
 	haystack, needle string
 }
 
-// The texts are of 4 KB, but for the short one.
+// The texts are of 4 KB, but for the short one and the lines.
 func benchWorkloads() []benchWorkload {
 	var workloads []benchWorkload
 
@@ -46,7 +46,9 @@ func benchWorkloads() []benchWorkload {
 	// alarm of which goes off in most chunks under the full folding, of the
 	// kernel of a script and of the ASCII one. Then text with the start of
 	// the needle all over it, one with the window of the needle far behind
-	// that start, and a short one.
+	// that start, and a short one. Then lines with a long needle in another
+	// case, where most of the search is the comparison of the needle at the
+	// place it is found.
 	german := strings.Repeat("Die Straße ist groß und weiß, der Fluß fließt außen am Haus vorbei. ", 60)
 	russian := strings.Repeat("Привет, приветливый привередливый приватный привод. ", 45)
 	return append(workloads,
@@ -61,6 +63,8 @@ func benchWorkloads() []benchWorkload {
 		benchWorkload{"FalseStarts_Deep/Miss", strings.Repeat("bcd", 1<<16), "bcddcd" + strings.Repeat("bcd", 1359) + "egmopqruvxz"},
 		benchWorkload{"Short/Match", german[:160] + "Fahrrad", "FAHRRAD"},
 		benchWorkload{"Short/Miss", german[:160], "FAHRRAD"},
+		benchWorkload{"Line_ASCII/Match", "2026-12-31T23:59:58Z api[17]: connection reset by peer while reading upstream", "CONNECTION RESET BY PEER WHILE READING"},
+		benchWorkload{"Line_Cyrillic/Match", "2026-12-31T23:59:58Z api[17]: ошибка подключения к базе данных кластера", "ОШИБКА ПОДКЛЮЧЕНИЯ К БАЗЕ ДАННЫХ"},
 	)
 }
 

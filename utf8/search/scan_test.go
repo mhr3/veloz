@@ -413,3 +413,101 @@ func TestCharStart(t *testing.T) {
 		}
 	}
 }
+
+// foldedText is what a text folds to, one rune at a time, with where the
+// character of each rune starts in the text and where it ends.
+type foldedText struct {
+	runes        []foldedRunes
+	starts, ends []int
+}
+
+func foldText(fold *foldPages, text string) (folded foldedText) {
+	for at := 0; at < len(text); {
+		runes, size := fold.first(text[at:])
+		for ; runes != 0; runes >>= runeBits {
+			folded.runes = append(folded.runes, runes.first())
+			folded.starts = append(folded.starts, at)
+			folded.ends = append(folded.ends, at+size)
+		}
+		at += size
+	}
+	return folded
+}
+
+// matchForward and matchBackward compare most characters without the runes
+// they fold to. Against a comparison of the runes alone: every two characters
+// of a set that has the ones they tell apart, in needles and texts of two of
+// them, so that each is in front of and behind one that is compared the
+// other way.
+func TestMatchEveryPair(t *testing.T) {
+	characters := []string{
+		"a", "A", "b", "k", "\u212a", "s", "\u017f", "ss", "\u00df", "\u1e9e", " ",
+		"\u00e9", "\u00c9", "\u0434", "\u0414", "\u0441", "\u0421", "\u1c83",
+		"\u03c3", "\u03c2", "\u03a3", "\u00b5", "\u03bc", "\u01c6", "\u01c5", "\u01c4",
+		"i", "\u0130", "\u0131", "fi", "\ufb01", "\u10d0", "\u1c90", "\U0001f600",
+		// Bytes that are no character: a lead byte alone, a second byte alone,
+		// two bytes for an 'a' and for an 'A', which have one, and no byte of
+		// UTF-8
+		"\xc3", "\xa9", "\xc1\xa1", "\xc1\x81", "\xff",
+	}
+	var texts []string
+	for _, first := range characters {
+		texts = append(texts, first)
+		for _, second := range characters {
+			texts = append(texts, first+second)
+		}
+	}
+
+	for _, fold := range []*foldPages{fullFold(), simpleFold()} {
+		folded := make([]foldedText, len(texts))
+		for i, text := range texts {
+			folded[i] = foldText(fold, text)
+		}
+
+		for i, needle := range texts {
+			want := folded[i].runes
+			for j, text := range texts {
+				have := folded[j]
+
+				// Forward: the runes of the needle in front of the ones of the
+				// text, up to the end of the character the last one is of
+				equal := 0
+				for equal < len(want) && equal < len(have.runes) && want[equal] == have.runes[equal] {
+					equal++
+				}
+				length, ok := len(text), equal == len(want)
+				if equal < len(have.runes) {
+					length = have.ends[equal]
+				}
+				if ok {
+					length = 0
+					if equal != 0 {
+						length = have.ends[equal-1]
+					}
+				}
+				if got, gotOK := matchForward(fold, needle, text, 0); got != length || gotOK != ok {
+					t.Fatalf("matchForward(%q, %q) = %d, %v, want %d, %v", needle, text, got, gotOK, length, ok)
+				}
+
+				// Backward: the same from the ends
+				equal = 0
+				for equal < len(want) && equal < len(have.runes) && want[len(want)-1-equal] == have.runes[len(have.runes)-1-equal] {
+					equal++
+				}
+				length, ok = len(text), equal == len(want)
+				if equal < len(have.runes) {
+					length = len(text) - have.starts[len(have.runes)-1-equal]
+				}
+				if ok {
+					length = 0
+					if equal != 0 {
+						length = len(text) - have.starts[len(have.runes)-equal]
+					}
+				}
+				if got, gotOK := matchBackward(fold, needle, text, 0); got != length || gotOK != ok {
+					t.Fatalf("matchBackward(%q, %q) = %d, %v, want %d, %v", needle, text, got, gotOK, length, ok)
+				}
+			}
+		}
+	}
+}
