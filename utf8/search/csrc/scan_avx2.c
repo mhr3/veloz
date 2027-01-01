@@ -1024,57 +1024,91 @@ _Static_assert(sizeof(index_fold_masked_probes_t) == 10, "the masked probes are 
  * of a character are the ones left out. There is no alarm: the bytes are of
  * characters that all the characters equal to them have the bytes of, but
  * for the bits left out. The steps and the end are the ones of the kernel
- * for a needle without a case.
+ * for a needle without a case, but for a haystack with fewer positions than a
+ * step: they are looked at sixteen at a time in the same way, the last
+ * sixteen over the ones before them. A haystack with fewer than sixteen is
+ * not looked at.
  */
 // gocc: scanProbesAVX2(haystack string, probes *maskedProbes) int
 int64_t index_fold_scan_probes_avx2(const unsigned char *haystack, int64_t haystack_len,
                                     const void *masked_probes)
 {
     const index_fold_masked_probes_t *probes = (const index_fold_masked_probes_t *)masked_probes;
-    const int64_t reach = probes->reach;
 
     const unsigned char *first_at = haystack + probes->offsets[0];
     const unsigned char *second_at = haystack + probes->offsets[1];
     const unsigned char *third_at = haystack + probes->offsets[2];
 
-    const __m256i first = _mm256_set1_epi8((char)probes->bytes[0]);
-    const __m256i second = _mm256_set1_epi8((char)probes->bytes[1]);
-    const __m256i third = _mm256_set1_epi8((char)probes->bytes[2]);
+    /* The positions that have the three bytes in the haystack */
+    const int64_t places = haystack_len - probes->reach;
 
-    const __m256i first_mask = _mm256_set1_epi8((char)probes->masks[0]);
-    const __m256i second_mask = _mm256_set1_epi8((char)probes->masks[1]);
-    const __m256i third_mask = _mm256_set1_epi8((char)probes->masks[2]);
+    /* Each of the two loops has the bytes and the masks in its own width */
+    if (places >= 64) {
+        const __m256i first = _mm256_set1_epi8((char)probes->bytes[0]);
+        const __m256i second = _mm256_set1_epi8((char)probes->bytes[1]);
+        const __m256i third = _mm256_set1_epi8((char)probes->bytes[2]);
 
-    /* Where the last step is */
-    const int64_t last = haystack_len - reach - 64;
-    if (last < 0)
-        return INDEX_FOLD_SCAN_END;
+        const __m256i first_mask = _mm256_set1_epi8((char)probes->masks[0]);
+        const __m256i second_mask = _mm256_set1_epi8((char)probes->masks[1]);
+        const __m256i third_mask = _mm256_set1_epi8((char)probes->masks[2]);
 
-    for (int64_t position = 0;; position = position + 64 < last ? position + 64 : last) {
-        __m256i found[2];
-        for (size_t register_index = 0; register_index != 2; ++register_index) {
-            const int64_t at = position + 32 * (int64_t)register_index;
-            found[register_index] = _mm256_and_si256(
-                _mm256_and_si256(
+        /* Where the last step is */
+        const int64_t last = places - 64;
+
+        for (int64_t position = 0;; position = position + 64 < last ? position + 64 : last) {
+            __m256i found[2];
+            for (size_t register_index = 0; register_index != 2; ++register_index) {
+                const int64_t at = position + 32 * (int64_t)register_index;
+                found[register_index] = _mm256_and_si256(
+                    _mm256_and_si256(
+                        _mm256_cmpeq_epi8(
+                            _mm256_and_si256(_mm256_loadu_si256((const __m256i *)(first_at + at)), first_mask),
+                            first),
+                        _mm256_cmpeq_epi8(
+                            _mm256_and_si256(_mm256_loadu_si256((const __m256i *)(second_at + at)), second_mask),
+                            second)),
                     _mm256_cmpeq_epi8(
-                        _mm256_and_si256(_mm256_loadu_si256((const __m256i *)(first_at + at)), first_mask), first),
-                    _mm256_cmpeq_epi8(
-                        _mm256_and_si256(_mm256_loadu_si256((const __m256i *)(second_at + at)), second_mask), second)),
-                _mm256_cmpeq_epi8(
-                    _mm256_and_si256(_mm256_loadu_si256((const __m256i *)(third_at + at)), third_mask), third));
-        }
+                        _mm256_and_si256(_mm256_loadu_si256((const __m256i *)(third_at + at)), third_mask), third));
+            }
 
-        const __m256i any = _mm256_or_si256(found[0], found[1]);
-        if (_mm256_testz_si256(any, any)) {
-            if (position == last)
-                break;
-            continue;
-        }
+            const __m256i any = _mm256_or_si256(found[0], found[1]);
+            if (_mm256_testz_si256(any, any)) {
+                if (position == last)
+                    return (places << 2) | INDEX_FOLD_SCAN_END;
+                continue;
+            }
 
-        const uint64_t candidates = (uint64_t)(uint32_t)_mm256_movemask_epi8(found[0]) |
-                                    (uint64_t)(uint32_t)_mm256_movemask_epi8(found[1]) << 32;
-        return ((position + __builtin_ctzll(candidates)) << 2) | INDEX_FOLD_SCAN_CANDIDATE;
+            const uint64_t candidates = (uint64_t)(uint32_t)_mm256_movemask_epi8(found[0]) |
+                                        (uint64_t)(uint32_t)_mm256_movemask_epi8(found[1]) << 32;
+            return ((position + __builtin_ctzll(candidates)) << 2) | INDEX_FOLD_SCAN_CANDIDATE;
+        }
     }
 
-    return ((haystack_len - reach) << 2) | INDEX_FOLD_SCAN_END;
+    if (places < 16)
+        return INDEX_FOLD_SCAN_END;
+
+    const __m128i first = _mm_set1_epi8((char)probes->bytes[0]);
+    const __m128i second = _mm_set1_epi8((char)probes->bytes[1]);
+    const __m128i third = _mm_set1_epi8((char)probes->bytes[2]);
+
+    const __m128i first_mask = _mm_set1_epi8((char)probes->masks[0]);
+    const __m128i second_mask = _mm_set1_epi8((char)probes->masks[1]);
+    const __m128i third_mask = _mm_set1_epi8((char)probes->masks[2]);
+
+    for (int64_t position = 0;; position = position + 16 < places - 16 ? position + 16 : places - 16) {
+        const __m128i found = _mm_and_si128(
+            _mm_and_si128(
+                _mm_cmpeq_epi8(_mm_and_si128(_mm_loadu_si128((const __m128i *)(first_at + position)), first_mask),
+                               first),
+                _mm_cmpeq_epi8(_mm_and_si128(_mm_loadu_si128((const __m128i *)(second_at + position)), second_mask),
+                               second)),
+            _mm_cmpeq_epi8(_mm_and_si128(_mm_loadu_si128((const __m128i *)(third_at + position)), third_mask),
+                           third));
+
+        const uint32_t candidates = (uint32_t)_mm_movemask_epi8(found);
+        if (candidates != 0)
+            return ((position + __builtin_ctz(candidates)) << 2) | INDEX_FOLD_SCAN_CANDIDATE;
+        if (position == places - 16)
+            return (places << 2) | INDEX_FOLD_SCAN_END;
+    }
 }

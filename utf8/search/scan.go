@@ -372,30 +372,21 @@ func (p *Pattern) indexProbes(haystack string) (start, end int) {
 	}
 }
 
-// probesEnd looks at the places the kernel left, which are less than a step
-// of it: the kernel takes them in a buffer that has zeros behind the text.
+// probesEnd looks at the places the kernel left: the fewer than sixteen of a
+// text too short for it.
 func (p *Pattern) probesEnd(haystack string, at int) (start, end int) {
 	rest := haystack[at:]
-	reach := int(p.masked.reach)
-	// The last place the text has the three bytes from
-	last := len(rest) - reach - 1
-	if last < 0 {
-		return -1, -1
-	}
-
-	var buffer [2*probeStep + probeBytes]byte
-	copy(buffer[:], rest)
-	for position := 0; position <= last; {
-		result := scanProbes(asString(buffer[position:last+1+reach+probeStep]), &p.masked)
-		found := position + result>>2
-		// Past the last place there are the zeros
-		if result&3 == resultEnd || found > last {
-			break
+	probes := &p.masked
+places:
+	for position := range len(rest) - int(probes.reach) {
+		for i, offset := range probes.offsets {
+			if rest[position+int(offset)]&probes.masks[i] != probes.bytes[i] {
+				continue places
+			}
 		}
-		if start, end, _, ok := p.verifyRun(haystack, at+found); ok {
+		if start, end, _, ok := p.verifyRun(haystack, at+position); ok {
 			return start, end
 		}
-		position = found + 1
 	}
 	return -1, -1
 }

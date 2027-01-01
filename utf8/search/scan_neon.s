@@ -2953,45 +2953,41 @@ TEXT ·scanProbesNeon(SB), NOSPLIT, $0-32
 	MOVD  haystack_base+0(FP), R0
 	MOVD  haystack_len+8(FP), R1
 	MOVD  probes+16(FP), R2
-	MOVBU 9(R2), R8               // <--                                  // ldrb	w8, [x2, #9]
-	SUB   R8, R1, R9              // <--                                  // sub	x9, x1, x8
-	SUBS  $64, R9, R10            // <--                                  // subs	x10, x9, #64
-	BGE   LBB10_2                 // <--                                  // b.ge	.LBB10_2
-	MOVD  ZR, R0                  // <--                                  // mov	x0, xzr
-	MOVD  R0, ret+24(FP)          // <--
-	RET                           // <--                                  // ret
+	ADD   $3, R2, R8              // <--                                  // add	x8, x2, #3
+	ADD   $4, R2, R9              // <--                                  // add	x9, x2, #4
+	ADD   $5, R2, R10             // <--                                  // add	x10, x2, #5
+	VLD1R (R8), [V0.B16]          // <--                                  // ld1r	{ v0.16b }, [x8]
+	ADD   $6, R2, R8              // <--                                  // add	x8, x2, #6
+	VLD1R (R9), [V1.B16]          // <--                                  // ld1r	{ v1.16b }, [x9]
+	VLD1R (R10), [V2.B16]         // <--                                  // ld1r	{ v2.16b }, [x10]
+	VLD1R (R8), [V3.B16]          // <--                                  // ld1r	{ v3.16b }, [x8]
+	ADD   $7, R2, R8              // <--                                  // add	x8, x2, #7
+	ADD   $8, R2, R9              // <--                                  // add	x9, x2, #8
+	MOVBU 9(R2), R10              // <--                                  // ldrb	w10, [x2, #9]
+	VLD1R (R8), [V4.B16]          // <--                                  // ld1r	{ v4.16b }, [x8]
+	MOVBU (R2), R8                // <--                                  // ldrb	w8, [x2]
+	VLD1R (R9), [V5.B16]          // <--                                  // ld1r	{ v5.16b }, [x9]
+	MOVBU 1(R2), R11              // <--                                  // ldrb	w11, [x2, #1]
+	MOVBU 2(R2), R14              // <--                                  // ldrb	w14, [x2, #2]
+	SUB   R10, R1, R13            // <--                                  // sub	x13, x1, x10
+	SUBS  $64, R13, R12           // <--                                  // subs	x12, x13, #64
+	ADD   R8, R0, R9              // <--                                  // add	x9, x0, x8
+	ADD   R11, R0, R10            // <--                                  // add	x10, x0, x11
+	ADD   R14, R0, R11            // <--                                  // add	x11, x0, x14
+	BLT   LBB10_5                 // <--                                  // b.lt	.LBB10_5
+	LSL   $2, R13, R0             // <--                                  // lsl	x0, x13, #2
+	MOVD  ZR, R8                  // <--                                  // mov	x8, xzr
 
 LBB10_2:
-	ADD   $3, R2, R11     // <--                                  // add	x11, x2, #3
-	ADD   $4, R2, R12     // <--                                  // add	x12, x2, #4
-	MOVBU 1(R2), R13      // <--                                  // ldrb	w13, [x2, #1]
-	VLD1R (R11), [V0.B16] // <--                                  // ld1r	{ v0.16b }, [x11]
-	ADD   $5, R2, R11     // <--                                  // add	x11, x2, #5
-	VLD1R (R12), [V1.B16] // <--                                  // ld1r	{ v1.16b }, [x12]
-	VLD1R (R11), [V2.B16] // <--                                  // ld1r	{ v2.16b }, [x11]
-	ADD   $7, R2, R11     // <--                                  // add	x11, x2, #7
-	ADD   $6, R2, R12     // <--                                  // add	x12, x2, #6
-	VLD1R (R11), [V4.B16] // <--                                  // ld1r	{ v4.16b }, [x11]
-	ADD   $8, R2, R11     // <--                                  // add	x11, x2, #8
-	VLD1R (R12), [V3.B16] // <--                                  // ld1r	{ v3.16b }, [x12]
-	MOVBU (R2), R12       // <--                                  // ldrb	w12, [x2]
-	VLD1R (R11), [V5.B16] // <--                                  // ld1r	{ v5.16b }, [x11]
-	MOVBU 2(R2), R14      // <--                                  // ldrb	w14, [x2, #2]
-	MOVD  ZR, R8          // <--                                  // mov	x8, xzr
-	ADD   R12, R0, R11    // <--                                  // add	x11, x0, x12
-	ADD   R13, R0, R12    // <--                                  // add	x12, x0, x13
-	ADD   R14, R0, R13    // <--                                  // add	x13, x0, x14
-
-LBB10_3:
-	ADD    R8, R11, R14              // <--                                  // add	x14, x11, x8
-	ADD    R8, R12, R15              // <--                                  // add	x15, x12, x8
-	ADD    R8, R13, R16              // <--                                  // add	x16, x13, x8
-	FLDPQ  (R14), (F6, F7)           // <--                                  // ldp	q6, q7, [x14]
-	FLDPQ  (R15), (F16, F17)         // <--                                  // ldp	q16, q17, [x15]
-	FLDPQ  32(R14), (F20, F21)       // <--                                  // ldp	q20, q21, [x14, #32]
-	FLDPQ  32(R15), (F22, F23)       // <--                                  // ldp	q22, q23, [x15, #32]
+	ADD    R8, R9, R13               // <--                                  // add	x13, x9, x8
+	ADD    R8, R10, R14              // <--                                  // add	x14, x10, x8
+	ADD    R8, R11, R15              // <--                                  // add	x15, x11, x8
+	FLDPQ  (R13), (F6, F7)           // <--                                  // ldp	q6, q7, [x13]
+	FLDPQ  (R14), (F16, F17)         // <--                                  // ldp	q16, q17, [x14]
+	FLDPQ  32(R13), (F20, F21)       // <--                                  // ldp	q20, q21, [x13, #32]
+	FLDPQ  32(R14), (F22, F23)       // <--                                  // ldp	q22, q23, [x14, #32]
 	VAND   V3.B16, V6.B16, V6.B16    // <--                                  // and	v6.16b, v6.16b, v3.16b
-	FLDPQ  (R16), (F18, F19)         // <--                                  // ldp	q18, q19, [x16]
+	FLDPQ  (R15), (F18, F19)         // <--                                  // ldp	q18, q19, [x15]
 	VAND   V4.B16, V16.B16, V16.B16  // <--                                  // and	v16.16b, v16.16b, v4.16b
 	VAND   V3.B16, V7.B16, V7.B16    // <--                                  // and	v7.16b, v7.16b, v3.16b
 	VAND   V4.B16, V17.B16, V17.B16  // <--                                  // and	v17.16b, v17.16b, v4.16b
@@ -2999,7 +2995,7 @@ LBB10_3:
 	VAND   V4.B16, V22.B16, V22.B16  // <--                                  // and	v22.16b, v22.16b, v4.16b
 	VAND   V3.B16, V21.B16, V21.B16  // <--                                  // and	v21.16b, v21.16b, v3.16b
 	VAND   V4.B16, V23.B16, V23.B16  // <--                                  // and	v23.16b, v23.16b, v4.16b
-	FLDPQ  32(R16), (F24, F25)       // <--                                  // ldp	q24, q25, [x16, #32]
+	FLDPQ  32(R15), (F24, F25)       // <--                                  // ldp	q24, q25, [x15, #32]
 	VCMEQ  V0.B16, V6.B16, V6.B16    // <--                                  // cmeq	v6.16b, v6.16b, v0.16b
 	VCMEQ  V1.B16, V16.B16, V16.B16  // <--                                  // cmeq	v16.16b, v16.16b, v1.16b
 	VAND   V5.B16, V18.B16, V18.B16  // <--                                  // and	v18.16b, v18.16b, v5.16b
@@ -3028,16 +3024,23 @@ LBB10_3:
 	VORR   V7.B16, V6.B16, V19.B16   // <--                                  // orr	v19.16b, v6.16b, v7.16b
 	VORR   V19.B16, V18.B16, V18.B16 // <--                                  // orr	v18.16b, v18.16b, v19.16b
 	VUMAXV V18.S4, V18               // <--                                  // umaxv	s18, v18.4s
-	FMOVS  F18, R14                  // <--                                  // fmov	w14, s18
-	CBNZW  R14, LBB10_6              // <--                                  // cbnz	w14, .LBB10_6
-	CMP    R10, R8                   // <--                                  // cmp	x8, x10
-	BEQ    LBB10_7                   // <--                                  // b.eq	.LBB10_7
+	FMOVS  F18, R13                  // <--                                  // fmov	w13, s18
+	CBNZW  R13, LBB10_7              // <--                                  // cbnz	w13, .LBB10_7
+	CMP    R12, R8                   // <--                                  // cmp	x8, x12
+	BEQ    LBB10_13                  // <--                                  // b.eq	.LBB10_13
 	ADD    $64, R8, R8               // <--                                  // add	x8, x8, #64
-	CMP    R10, R8                   // <--                                  // cmp	x8, x10
-	CSEL   LT, R8, R10, R8           // <--                                  // csel	x8, x8, x10, lt
-	JMP    LBB10_3                   // <--                                  // b	.LBB10_3
+	CMP    R12, R8                   // <--                                  // cmp	x8, x12
+	CSEL   LT, R8, R12, R8           // <--                                  // csel	x8, x8, x12, lt
+	JMP    LBB10_2                   // <--                                  // b	.LBB10_2
 
-LBB10_6:
+LBB10_5:
+	SUBS $16, R13, R8   // <--                                  // subs	x8, x13, #16
+	BGE  LBB10_8        // <--                                  // b.ge	.LBB10_8
+	MOVD ZR, R0         // <--                                  // mov	x0, xzr
+	MOVD R0, ret+24(FP) // <--
+	RET                 // <--                                  // ret
+
+LBB10_7:
 	NOP                               // (skipped)                            // stp	x29, x30, [sp, #-16]!
 	MOVD   $LCPI10_0<>(SB), R9        // <--                                  // adrp	x9, .LCPI10_0
 	NOP                               // (skipped)                            // mov	x29, sp
@@ -3084,7 +3087,39 @@ LBB10_6:
 	MOVD   R0, ret+24(FP)             // <--
 	RET                               // <--                                  // ret
 
-LBB10_7:
-	LSL  $2, R9, R0     // <--                                  // lsl	x0, x9, #2
+LBB10_8:
+	LSL  $2, R13, R0 // <--                                  // lsl	x0, x13, #2
+	MOVD ZR, R12     // <--                                  // mov	x12, xzr
+
+LBB10_9:
+	WORD  $0x3cec6926              // FMOVQ (R9)(R12), F6                  // ldr	q6, [x9, x12]
+	WORD  $0x3cec6947              // FMOVQ (R10)(R12), F7                 // ldr	q7, [x10, x12]
+	WORD  $0x3cec6970              // FMOVQ (R11)(R12), F16                // ldr	q16, [x11, x12]
+	VAND  V3.B16, V6.B16, V6.B16   // <--                                  // and	v6.16b, v6.16b, v3.16b
+	VAND  V4.B16, V7.B16, V7.B16   // <--                                  // and	v7.16b, v7.16b, v4.16b
+	VAND  V5.B16, V16.B16, V16.B16 // <--                                  // and	v16.16b, v16.16b, v5.16b
+	VCMEQ V0.B16, V6.B16, V6.B16   // <--                                  // cmeq	v6.16b, v6.16b, v0.16b
+	VCMEQ V1.B16, V7.B16, V7.B16   // <--                                  // cmeq	v7.16b, v7.16b, v1.16b
+	VAND  V6.B16, V7.B16, V6.B16   // <--                                  // and	v6.16b, v7.16b, v6.16b
+	VCMEQ V2.B16, V16.B16, V7.B16  // <--                                  // cmeq	v7.16b, v16.16b, v2.16b
+	VAND  V7.B16, V6.B16, V6.B16   // <--                                  // and	v6.16b, v6.16b, v7.16b
+	VSHRN $4, V6.H8, V6.B8         // <--                                  // shrn	v6.8b, v6.8h, #4
+	FMOVD F6, R13                  // <--                                  // fmov	x13, d6
+	CBNZ  R13, LBB10_12            // <--                                  // cbnz	x13, .LBB10_12
+	CMP   R8, R12                  // <--                                  // cmp	x12, x8
+	BEQ   LBB10_13                 // <--                                  // b.eq	.LBB10_13
+	ADD   $16, R12, R12            // <--                                  // add	x12, x12, #16
+	CMP   R8, R12                  // <--                                  // cmp	x12, x8
+	CSEL  LT, R12, R8, R12         // <--                                  // csel	x12, x12, x8, lt
+	JMP   LBB10_9                  // <--                                  // b	.LBB10_9
+
+LBB10_12:
+	RBIT R13, R8        // <--                                  // rbit	x8, x13
+	CLZ  R8, R8         // <--                                  // clz	x8, x8
+	ADD  R12<<2, R8, R8 // <--                                  // add	x8, x8, x12, lsl #2
+	AND  $-4, R8, R8    // <--                                  // and	x8, x8, #0xfffffffffffffffc
+	ORR  $1, R8, R0     // <--                                  // orr	x0, x8, #0x1
+
+LBB10_13:
 	MOVD R0, ret+24(FP) // <--
 	RET                 // <--                                  // ret

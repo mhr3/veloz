@@ -1221,14 +1221,16 @@ _Static_assert(sizeof(index_fold_masked_probes_t) == 10, "the masked probes are 
  * of a character are the ones left out. There is no alarm: the bytes are of
  * characters that all the characters equal to them have the bytes of, but
  * for the bits left out. The steps and the end are the ones of the kernel
- * for a needle without a case.
+ * for a needle without a case, but for a haystack with fewer positions than a
+ * step: they are looked at sixteen at a time in the same way, the last
+ * sixteen over the ones before them. A haystack with fewer than sixteen is
+ * not looked at.
  */
 // gocc: scanProbesNeon(haystack string, probes *maskedProbes) int
 int64_t index_fold_scan_probes_neon(const unsigned char *haystack, int64_t haystack_len,
                                     const void *masked_probes)
 {
     const index_fold_masked_probes_t *probes = (const index_fold_masked_probes_t *)masked_probes;
-    const int64_t reach = probes->reach;
 
     const unsigned char *first_at = haystack + probes->offsets[0];
     const unsigned char *second_at = haystack + probes->offsets[1];
@@ -1242,32 +1244,50 @@ int64_t index_fold_scan_probes_neon(const unsigned char *haystack, int64_t hayst
     const uint8x16_t second_mask = vdupq_n_u8(probes->masks[1]);
     const uint8x16_t third_mask = vdupq_n_u8(probes->masks[2]);
 
-    /* Where the last step is */
-    const int64_t last = haystack_len - reach - 64;
-    if (last < 0)
-        return INDEX_FOLD_SCAN_END;
+    /* The positions that have the three bytes in the haystack */
+    const int64_t places = haystack_len - probes->reach;
 
-    for (int64_t position = 0;; position = position + 64 < last ? position + 64 : last) {
-        uint8x16_t found[4];
-        for (size_t register_index = 0; register_index != 4; ++register_index) {
-            const int64_t at = position + 16 * (int64_t)register_index;
-            found[register_index] = vandq_u8(
-                vandq_u8(vceqq_u8(vandq_u8(vld1q_u8(first_at + at), first_mask), first),
-                         vceqq_u8(vandq_u8(vld1q_u8(second_at + at), second_mask), second)),
-                vceqq_u8(vandq_u8(vld1q_u8(third_at + at), third_mask), third));
+    if (places >= 64) {
+        /* Where the last step is */
+        const int64_t last = places - 64;
+
+        for (int64_t position = 0;; position = position + 64 < last ? position + 64 : last) {
+            uint8x16_t found[4];
+            for (size_t register_index = 0; register_index != 4; ++register_index) {
+                const int64_t at = position + 16 * (int64_t)register_index;
+                found[register_index] = vandq_u8(
+                    vandq_u8(vceqq_u8(vandq_u8(vld1q_u8(first_at + at), first_mask), first),
+                             vceqq_u8(vandq_u8(vld1q_u8(second_at + at), second_mask), second)),
+                    vceqq_u8(vandq_u8(vld1q_u8(third_at + at), third_mask), third));
+            }
+
+            const uint8x16_t any = vorrq_u8(vorrq_u8(found[0], found[1]), vorrq_u8(found[2], found[3]));
+            if (vmaxvq_u32(vreinterpretq_u32_u8(any)) == 0) {
+                if (position == last)
+                    return (places << 2) | INDEX_FOLD_SCAN_END;
+                continue;
+            }
+
+            const uint64_t candidates = (uint64_t)sz_utf8_uncased_neon_movemask_u8x16x2_(found[0], found[1]) |
+                                        (uint64_t)sz_utf8_uncased_neon_movemask_u8x16x2_(found[2], found[3]) << 32;
+            return ((position + __builtin_ctzll(candidates)) << 2) | INDEX_FOLD_SCAN_CANDIDATE;
         }
-
-        const uint8x16_t any = vorrq_u8(vorrq_u8(found[0], found[1]), vorrq_u8(found[2], found[3]));
-        if (vmaxvq_u32(vreinterpretq_u32_u8(any)) == 0) {
-            if (position == last)
-                break;
-            continue;
-        }
-
-        const uint64_t candidates = (uint64_t)sz_utf8_uncased_neon_movemask_u8x16x2_(found[0], found[1]) |
-                                    (uint64_t)sz_utf8_uncased_neon_movemask_u8x16x2_(found[2], found[3]) << 32;
-        return ((position + __builtin_ctzll(candidates)) << 2) | INDEX_FOLD_SCAN_CANDIDATE;
     }
 
-    return ((haystack_len - reach) << 2) | INDEX_FOLD_SCAN_END;
+    if (places < 16)
+        return INDEX_FOLD_SCAN_END;
+
+    for (int64_t position = 0;; position = position + 16 < places - 16 ? position + 16 : places - 16) {
+        const uint8x16_t found = vandq_u8(
+            vandq_u8(vceqq_u8(vandq_u8(vld1q_u8(first_at + position), first_mask), first),
+                     vceqq_u8(vandq_u8(vld1q_u8(second_at + position), second_mask), second)),
+            vceqq_u8(vandq_u8(vld1q_u8(third_at + position), third_mask), third));
+
+        /* Four bits of each byte, so four of them for a position */
+        const uint64_t candidates = vget_lane_u64(vreinterpret_u64_u8(vshrn_n_u16(vreinterpretq_u16_u8(found), 4)), 0);
+        if (candidates != 0)
+            return ((position + (__builtin_ctzll(candidates) >> 2)) << 2) | INDEX_FOLD_SCAN_CANDIDATE;
+        if (position == places - 16)
+            return (places << 2) | INDEX_FOLD_SCAN_END;
+    }
 }

@@ -168,7 +168,7 @@ func checkProbesSpellings(t *testing.T, simple bool) {
 
 // A haystack of every length around a step of the kernel, with the needle at
 // every place in it: the kernel has its last step over the one before it, and
-// leaves what is shorter than a step to a buffer.
+// has a text shorter than a step sixteen places at a time.
 func TestIndexProbesEveryPlace(t *testing.T) {
 	for _, needle := range []string{"Größe", "ПРИЁМ", "ab", "xΑΒΓΔΕΖΗΘ.", "Ǆungla dž", "queue length exceeded: 4096 bytes"} {
 		for _, simple := range []bool{false, true} {
@@ -195,6 +195,58 @@ func TestIndexProbesEveryPlace(t *testing.T) {
 	}
 }
 
+// The kernel finds the places that have the three bytes and no other ones,
+// in texts of every length, and leaves fewer than sixteen of them.
+func TestProbeKernelEveryCandidate(t *testing.T) {
+	if !hasProbeKernel() {
+		t.Skip("no probe kernel")
+	}
+	random := rand.New(rand.NewSource(1))
+	for _, needle := range []string{"ab", "queue length exceeded: 4096 bytes", "\u041f\u0420\u0418\u0401\u041c"} {
+		probes, _, ok := pickStableProbes(needle, true)
+		if !ok {
+			t.Fatalf("the needle %q has no probes", needle)
+		}
+		reach := int(probes.reach)
+		// The three bytes, one of them in the bits its mask leaves out too,
+		// and a byte that is none of them
+		letters := []byte{probes.bytes[0], probes.bytes[1], probes.bytes[2], probes.bytes[0] | ^probes.masks[0], '-'}
+		for length := range 3 * probeStep {
+			text := make([]byte, length)
+			for i := range text {
+				text[i] = letters[random.Intn(len(letters))]
+			}
+			candidate := func(at int) bool {
+				for i, offset := range probes.offsets {
+					if text[at+int(offset)]&probes.masks[i] != probes.bytes[i] {
+						return false
+					}
+				}
+				return true
+			}
+
+			for position := 0; ; position++ {
+				result := scanProbes(string(text[position:]), &probes)
+				found := position + result>>2
+				for ; position < found; position++ {
+					if candidate(position) {
+						t.Fatalf("the probes of %q in %q: the kernel went over the candidate at %d", needle, text, position)
+					}
+				}
+				if result&3 == resultEnd {
+					if left := length - reach - found; left >= 16 {
+						t.Fatalf("the probes of %q in %q: the kernel left %d places", needle, text, left)
+					}
+					break
+				}
+				if !candidate(found) {
+					t.Fatalf("the probes of %q in %q: no candidate at %d", needle, text, found)
+				}
+			}
+		}
+	}
+}
+
 // What the probes are taken from: the runs of stable runes, by needle and by
 // folding.
 func TestPickStableProbes(t *testing.T) {
@@ -206,7 +258,8 @@ func TestPickStableProbes(t *testing.T) {
 	}{
 		{"hello", "hello", "hello"},
 		{"HELLO", "HELLO", "HELLO"},
-		// A 'k' has the Kelvin sign and an 's' the long s, of other lengths
+		// A 'k' has the Kelvin sign and an 's' the long s, of other lengths.
+		// The first of two runs that have as many bytes is the one.
 		{"basket", "ba", "ba"},
 		{"skins", "in", "in"},
 		// A ligature can have the first letter of a needle as its last one,
@@ -223,6 +276,10 @@ func TestPickStableProbes(t *testing.T) {
 		{"ÉCOLE", "ÉCOLE", "ÉCOLE"},
 		{"ŻÓŁW", "ŻÓŁW", "ŻÓŁW"},
 		{"привет", "при", "при"},
+		// The run with the most bytes, which is not the first one: the bytes
+		// of a run are the further apart the longer it is
+		{"sit aspernatur therx", "pernatur therx", "pernatur therx"},
+		{"привет мир", " мир", " мир"},
 		{"ΚΌΣΜΟΣ", "ΚΌΣΜΟΣ", "ΚΌΣΜΟΣ"},
 		{"ჯანმრთელობა", "ჯანმრთელობა", "ჯანმრთელობა"},
 		// 'ß' folds to two runes, and an 's' is not stable next to another.
