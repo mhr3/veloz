@@ -18,6 +18,17 @@ func NewByteSet(chars string) ByteSet {
 	return bs
 }
 
+// Inverted returns the set of the bytes that are not in the ByteSet, so that
+// its Index is of the first byte that is not in the ByteSet. It is a set of
+// all 256 bytes: the inverted set of ASCII characters has every byte from
+// 0x80 up.
+func (bs ByteSet) Inverted() ByteSet {
+	for i := range bs.bitset {
+		bs.bitset[i] = ^bs.bitset[i]
+	}
+	return bs
+}
+
 // Match reports whether any byte in s is in the ByteSet.
 func (bs ByteSet) Match(s []byte) bool {
 	return bs.Index(s) >= 0
