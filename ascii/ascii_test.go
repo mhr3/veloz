@@ -901,6 +901,46 @@ func TestByteSetIndexEveryByte(t *testing.T) {
 	})
 }
 
+func TestByteSetInverted(t *testing.T) {
+	const digits = "0123456789"
+	long := strings.Repeat(digits, 5) // more than a kernel takes at once
+
+	var every []byte
+	for c := 0; c < 256; c++ {
+		every = append(every, byte(c))
+	}
+
+	tests := []struct {
+		chars, s string
+		want     int // the first byte of s that is not in chars
+	}{
+		{"", "", -1},
+		{"", "a", 0},
+		{digits, "", -1},
+		{digits, "123", -1},
+		{digits, "12a3", 2},
+		{digits, long, -1},
+		{digits, long + "x", len(long)},
+		{digits, long[:17] + "x" + long, 17},
+		{digits, long[:40] + "\x80" + long, 40}, // a byte that is not ASCII is not in the set
+		{digits, long + "\xb9", len(long)},      // '9' with its top bit set
+		{string(every), string(every), -1},
+	}
+
+	forEachKernel(t, func(t *testing.T) {
+		for _, tt := range tests {
+			bs := NewByteSet(tt.chars)
+			inverted := bs.Inverted()
+			if got := bothIndex(t, inverted, tt.s); got != tt.want {
+				t.Errorf("ByteSet(%q).Inverted().Index(%q) = %d, want %d", tt.chars, tt.s, got, tt.want)
+			}
+			if inverted.Inverted() != bs {
+				t.Errorf("ByteSet(%q) inverted twice is another set", tt.chars)
+			}
+		}
+	})
+}
+
 func TestByteSetMatch(t *testing.T) {
 	tests := []struct {
 		s, chars string

@@ -71,7 +71,8 @@ func main() {
 ```
 
 The package also has `HasPrefixFold` and `HasSuffixFold`, `IndexNonASCII`, `ContainsAny`, and
-`ByteSet`, a set of bytes that is built once and searched for many times.
+`ByteSet`, a set of bytes that is built once and searched for many times. Its `Inverted` method
+gives the set of all other bytes, which finds the first byte that is not in a set.
 
 ### UTF-8 Validation
 
