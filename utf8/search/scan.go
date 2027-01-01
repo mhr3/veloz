@@ -3,6 +3,7 @@
 package search
 
 import (
+	"encoding/binary"
 	"strings"
 	stdutf8 "unicode/utf8"
 	"unsafe"
@@ -420,13 +421,31 @@ func (p *Pattern) verifyRun(haystack string, at int) (start, end, compared int, 
 // foldings, and most matches are that: it takes one comparison of the bytes
 // to find, where the folds take one of each rune. The needle is valid UTF-8,
 // so a character of the haystack starts at the place and one ends where the
-// match does. The last byte is looked at first: a match in another case of a
-// script that is not ASCII does not have it, and is not compared for nothing.
+// match does.
+//
+// Most candidates are no match, and the comparison is not called for them:
+// eight bytes of the two are looked at here first, which can differ in the
+// bit of the case, in an ASCII character. A needle has to have four.
 func sameBytes(haystack, needle string, start int) bool {
+	const caseBits, high = 0x2020202020202020, 0x8080808080808080
 	end := start + len(needle)
-	return start >= 0 && end <= len(haystack) &&
-		foldByte(haystack[end-1]) == foldByte(needle[len(needle)-1]) &&
+	if len(needle) < 4 || start < 0 || end > len(haystack) {
+		return false
+	}
+	have := eightBytes(haystack[start:end])
+	differ := have ^ eightBytes(needle)
+	return differ&^caseBits == 0 && differ<<2&have&high == 0 &&
 		ascii.EqualFoldString(haystack[start:end], needle)
+}
+
+// eightBytes returns eight bytes of a text that has four or more: the first
+// eight, or the first four and the last four of a shorter one.
+func eightBytes(text string) uint64 {
+	bytes := unsafe.Slice(unsafe.StringData(text), len(text))
+	if len(bytes) >= 8 {
+		return binary.LittleEndian.Uint64(bytes)
+	}
+	return uint64(binary.LittleEndian.Uint32(bytes)) | uint64(binary.LittleEndian.Uint32(bytes[len(bytes)-4:]))<<32
 }
 
 // indexCaseless is the search for a needle without a case, which is in the
@@ -678,11 +697,14 @@ func (c *compiled) searchZone(haystack string, from, to int) (start, end, compar
 }
 
 // equalSuffix is equalPrefix for what two texts end with.
-func (pages *foldPages) equalSuffix(a, b string) int {
+func (pages *foldPages) equalSuffix(a, b string) (int, bool) {
 	n := 0
 	for n < len(a) && n < len(b) {
 		x, y := a[len(a)-1-n], b[len(b)-1-n]
-		if isEqualASCII(x, y) {
+		if x|y < stdutf8.RuneSelf {
+			if foldByte(x) != foldByte(y) {
+				return n + 1, false
+			}
 			n++
 			continue
 		}
@@ -691,12 +713,21 @@ func (pages *foldPages) equalSuffix(a, b string) int {
 		}
 		r, one := twoBytes(a[len(a)-2-n], x)
 		s, other := twoBytes(b[len(b)-2-n], y)
-		if !one || !other || r != s && pages.rune(r) != pages.rune(s) {
+		if !one || !other {
 			break
+		}
+		if r != s {
+			switch folded, unlike := pages.rune(r), pages.rune(s); {
+			case folded == unlike:
+			case (folded|unlike)>>runeBits == 0:
+				return n + 2, false
+			default:
+				return n, true
+			}
 		}
 		n += 2
 	}
-	return n
+	return n, true
 }
 
 // matchBackward reports whether the folded text ends with the
@@ -710,19 +741,16 @@ func matchBackward(fold *foldPages, needle, text string, before foldedRunes) (in
 	end := len(text)
 
 	for {
-		// Whole characters are left on both sides
-		if want == 0 && before == 0 && len(needle) != 0 && end != 0 {
-			x, y := needle[len(needle)-1], text[end-1]
-			if x|y < stdutf8.RuneSelf && foldByte(x) != foldByte(y) {
-				return len(text) - end + 1, false
+		// Whole characters are left on both sides, and the last two can be
+		// of the ones equalSuffix compares: both are ASCII or neither is
+		if want == 0 && before == 0 && len(needle) != 0 && end != 0 &&
+			needle[len(needle)-1]^text[end-1] < stdutf8.RuneSelf {
+			compared, equal := fold.equalSuffix(needle, text[:end])
+			if !equal {
+				return len(text) - end + compared, false
 			}
-			// The last two can be of the ones equalSuffix compares: a
-			// character of three bytes ends as one of two does
-			if x|y < stdutf8.RuneSelf || x&y >= stdutf8.RuneSelf {
-				equal := fold.equalSuffix(needle, text[:end])
-				needle = needle[:len(needle)-equal]
-				end -= equal
-			}
+			needle = needle[:len(needle)-compared]
+			end -= compared
 		}
 		if want == 0 {
 			if len(needle) == 0 {
